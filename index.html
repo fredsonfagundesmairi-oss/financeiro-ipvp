@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icone-180.png">
 <link rel="icon" href="icone-192.png">
 <script>try{var t=localStorage.getItem('tesouraria2-tema');if(t==='escuro')document.documentElement.dataset.tema='escuro';}catch(e){}</script>
-<link rel="stylesheet" href="styles.css?v=20261224-tesouraria2-4">
+<link rel="stylesheet" href="styles.css?v=20261224-tesouraria2-5">
 </head>
 <body>
 <header class="topo">
@@ -57,9 +57,10 @@
         <button type="button" class="secundario" data-demo-papel="conselho">Conselho</button>
       </div>
     </div>
-    <details><summary>Configuração (só na instalação)</summary>
-      <label>URL do backend <input id="backend" placeholder="https://script.google.com/macros/s/.../exec"></label>
-      <button id="salvar-backend" class="secundario">Salvar URL neste aparelho</button>
+    <details><summary>Configuração avançada</summary>
+      <p class="muted">O backend oficial já está configurado. Use este campo somente se for necessário trocar a URL neste aparelho; deixe vazio e salve para voltar ao padrão.</p>
+      <label>URL alternativa do backend <input id="backend" placeholder="Cole somente para trocar neste aparelho"></label>
+      <button id="salvar-backend" class="secundario">Salvar configuração neste aparelho</button>
     </details>
   </section>
 
@@ -391,6 +392,6 @@
   <button data-tela="dizimos" id="nav-dizimos"><span>♥</span>Dízimos</button>
   <button data-tela="mais"><span>•••</span>Mais</button>
 </nav>
-<script src="app.js?v=20261224-tesouraria2-4"></script>
+<script src="app.js?v=20261224-tesouraria2-5"></script>
 </body>
 </html>

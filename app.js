@@ -502,7 +502,10 @@ let editandoReciboId = null, reciboImprimivel = null;
 let editandoCompromissoId = null;
 let itensImportacao = [], loteImportacao = '';
 const ehConselho = () => papel === 'conselho';
-const backend = () => localStorage.getItem('tesouraria2-backend') || '';
+// Backend oficial já configurado: ninguém precisa colar URL na instalação.
+// O campo de configuração continua apenas como troca opcional neste aparelho.
+const BACKEND_PADRAO = 'https://script.google.com/macros/s/AKfycbxuXkZTjr3j2UBjs4VYQsOjXDEWqLawi7U2pegaiOxwp1uUae4DZVIzEAo-4jA9UxBL/exec';
+const backend = () => (localStorage.getItem('tesouraria2-backend') || '').trim() || BACKEND_PADRAO;
 const moeda = v => valoresVisiveis ? moedaReal(v) : 'R$ ••••';
 const moedaAssinada = (tipo, v) => valoresVisiveis ? (tipo === 'despesa' ? '− ' : '+ ') + moedaReal(Math.abs(Number(v) || 0)) : 'R$ ••••';
 const olhoAberto = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -845,8 +848,15 @@ document.querySelectorAll('[data-abrir-historico]').forEach(b => b.onclick = () 
 });
 document.querySelectorAll('[data-voltar-mais]').forEach(b => b.onclick = () => mostrar('mais'));
 $('tema').onclick = () => { const e = document.documentElement.dataset.tema !== 'escuro'; document.documentElement.dataset.tema = e ? 'escuro' : ''; localStorage.setItem('tesouraria2-tema', e ? 'escuro' : 'claro'); };
-$('salvar-backend').onclick = () => { localStorage.setItem('tesouraria2-backend', $('backend').value.trim()); alert('URL salva neste aparelho.'); };
-$('backend').value = backend();
+$('salvar-backend').onclick = () => {
+  const urlAlternativa = $('backend').value.trim();
+  if (urlAlternativa) localStorage.setItem('tesouraria2-backend', urlAlternativa);
+  else localStorage.removeItem('tesouraria2-backend');
+  $('backend').value = '';
+  alert(urlAlternativa ? 'URL alternativa salva neste aparelho.' : 'Backend padrão restaurado neste aparelho.');
+};
+// Não exibir a URL configurada na tela; o campo serve só para uma troca futura.
+$('backend').value = '';
 
 async function atualizarPainelRelatorios() {
   if (!ehConselho()) dadosPainel = await api('painel');
