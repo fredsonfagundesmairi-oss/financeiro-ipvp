@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a2540">
+<title>Financeiro IPVP</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link rel="icon" href="icone-192.png">
+<script>try{var t=localStorage.getItem('fin-tema');if(t==='escuro')document.documentElement.dataset.tema='escuro';}catch(e){}</script>
+<link rel="stylesheet" href="styles.css?v=20261224-fin4">
+</head>
+<body>
+<header class="topo">
+  <img src="logo-ipvp-branca.png" alt="IPVP" class="logo">
+  <div><strong>Financeiro IPVP</strong><small id="quem">Acesso restrito</small></div>
+  <button id="tema" class="pilula" aria-label="Alternar claro e escuro">☀/☾</button>
+</header>
+
+<main>
+  <section id="login" class="cartao">
+    <h1>Entrar</h1>
+    <p class="muted">Use o usuário e a senha definidos na instalação.</p>
+    <form id="login-form" method="post" action="#">
+    <label>Usuário
+      <input id="usuario" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" list="usuarios" value="pastor" required>
+      <datalist id="usuarios">
+        <option value="tesoureira" label="Tesoureira"></option>
+        <option value="pastor" label="Pastor"></option>
+        <option value="conselho" label="Conselho"></option>
+      </datalist>
+    </label>
+    <label>Senha <input id="senha" name="password" type="password" autocomplete="current-password" required></label>
+    <label class="salvar-acesso"><input id="salvar-senha" type="checkbox"> <span>Salvar senha neste aparelho<small>Nos próximos acessos entra sem digitar. A senha não fica guardada: só um acesso revogável deste aparelho.</small></span></label>
+    <button id="entrar" type="submit" class="primario">Entrar</button>
+    </form>
+    <p id="login-erro" class="erro" role="alert"></p>
+    <details><summary>Configuração (só na instalação)</summary>
+      <label>URL do backend <input id="backend" placeholder="https://script.google.com/macros/s/.../exec"></label>
+      <button id="salvar-backend" class="secundario">Salvar URL neste aparelho</button>
+    </details>
+  </section>
+
+  <section id="painel" hidden>
+    <div class="cartao destaque"><div class="cabecalho-cartao"><small>Saldo (receitas − despesas)</small><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div><h2 id="saldo">R$ ••••</h2><p id="resumo" class="muted">Valores ocultos</p></div>
+    <div class="grade">
+      <div class="cartao"><small>Receitas no mês</small><strong id="rec-mes">R$ ••••</strong></div>
+      <div class="cartao"><small>Despesas no mês</small><strong id="des-mes">R$ ••••</strong></div>
+    </div>
+    <div class="cartao"><h3>Últimos lançamentos</h3><ul id="ultimos" class="lista"></ul></div>
+  </section>
+
+
+  <section id="lancar" hidden>
+    <div class="cartao">
+      <h2>Lançar</h2>
+      <p id="lancar-aviso" class="aviso-inline">Escrita desativada nesta fase de teste. Nada será gravado na planilha verdadeira até o Pr. Fredson autorizar.</p>
+      <form id="lancar-form">
+        <div class="segmento" role="group" aria-label="Tipo de lançamento">
+          <button type="button" data-tipo="receita" class="ativo">Receita</button>
+          <button type="button" data-tipo="despesa">Despesa</button>
+        </div>
+        <div class="form-grade">
+          <label>Data <input id="lan-data" type="date" required></label>
+          <label>Valor (R$) <input id="lan-valor" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0,00" required></label>
+          <label>Categoria <select id="lan-categoria" required></select></label>
+          <label id="lan-membro-campo" hidden>Membro (dízimo) <select id="lan-membro"><option value="">Selecione o membro</option></select></label>
+          <label class="largo">Descrição <input id="lan-descricao" maxlength="160" placeholder="Ex.: Dízimo, oferta do culto, energia elétrica" required></label>
+          <label class="largo">Comprovante <input disabled placeholder="Anexar depois (em breve)"></label>
+        </div>
+        <button class="primario" type="submit">Revisar lançamento</button>
+        <p id="lan-erro" class="erro" role="alert"></p>
+      </form>
+    </div>
+    <div id="lan-confirmacao" class="cartao confirmacao" hidden>
+      <h3>Confira antes de gravar</h3>
+      <dl id="lan-resumo"></dl>
+      <div class="acoes">
+        <button id="lan-voltar" class="secundario" type="button">Voltar e corrigir</button>
+        <button id="lan-confirmar" class="primario" type="button">Confirmar lançamento</button>
+      </div>
+      <p id="lan-resultado" role="status"></p>
+    </div>
+  </section>
+
+  <section id="relatorios" hidden>
+    <div class="cartao"><div class="cabecalho-cartao"><h2>Relatórios</h2><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div><div id="rel-conteudo"></div></div>
+  </section>
+
+  <section id="dizimos" hidden>
+    <div class="cartao"><div class="cabecalho-cartao"><h2>Dízimos</h2><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div><ul id="diz-lista" class="lista"></ul></div>
+  </section>
+
+  <section id="mais" hidden>
+    <div class="cartao"><div class="cabecalho-cartao"><h2>Mais</h2><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div>
+      <p id="mais-quem" class="muted"></p>
+      <h3>Compromissos ativos</h3><ul id="comp-lista" class="lista"></ul>
+      <button id="sair" class="secundario">Sair</button>
+    </div>
+  </section>
+  <p id="aviso" class="aviso" hidden></p>
+</main>
+
+<nav class="barra" aria-label="Acesso rápido">
+  <button data-tela="painel" class="ativo"><span>⌂</span>Início</button>
+  <button data-tela="lancar" id="nav-lancar"><span>＋</span>Lançar</button>
+  <button data-tela="relatorios"><span>▦</span>Relatórios</button>
+  <button data-tela="dizimos"><span>♥</span>Dízimos</button>
+  <button data-tela="mais"><span>•••</span>Mais</button>
+</nav>
+<script src="app.js?v=20261224-fin4"></script>
+</body>
+</html>
