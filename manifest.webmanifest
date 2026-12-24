@@ -1,1 +1,32 @@
-{"background_color":"#0a2540","display":"standalone","icons":[{"purpose":"any","sizes":"192x192","src":"icone-192.png","type":"image/png"},{"purpose":"any maskable","sizes":"512x512","src":"icone-512.png","type":"image/png"},{"purpose":"any","sizes":"180x180","src":"icone-180.png","type":"image/png"}],"lang":"pt-BR","name":"Financeiro IPVP","scope":"./","short_name":"Financeiro","start_url":"./","theme_color":"#0a2540"}
+{
+  "background_color": "#0a2540",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "icone-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any maskable",
+      "sizes": "512x512",
+      "src": "icone-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "180x180",
+      "src": "icone-180.png",
+      "type": "image/png"
+    }
+  ],
+  "lang": "pt-BR",
+  "name": "Tesouraria IPVP 2.0",
+  "scope": "./",
+  "short_name": "Tesouraria 2.0",
+  "start_url": "./",
+  "theme_color": "#0a2540",
+  "id": "./",
+  "description": "Tesouraria IPVP 2.0 — Versão 2.0 · 2027"
+}

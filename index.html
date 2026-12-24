@@ -4,23 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a2540">
-<title>Financeiro IPVP</title>
+<meta name="application-name" content="Tesouraria IPVP 2.0">
+<meta name="apple-mobile-web-app-title" content="Tesouraria 2.0">
+<title>Tesouraria IPVP 2.0 — Versão 2.0 · 2027</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icone-180.png">
 <link rel="icon" href="icone-192.png">
-<script>try{var t=localStorage.getItem('fin-tema');if(t==='escuro')document.documentElement.dataset.tema='escuro';}catch(e){}</script>
-<link rel="stylesheet" href="styles.css?v=20261224-fin4">
+<script>try{var t=localStorage.getItem('tesouraria2-tema');if(t==='escuro')document.documentElement.dataset.tema='escuro';}catch(e){}</script>
+<link rel="stylesheet" href="styles.css?v=20261224-tesouraria2-2">
 </head>
 <body>
 <header class="topo">
-  <img src="logo-ipvp-branca.png" alt="IPVP" class="logo">
-  <div><strong>Financeiro IPVP</strong><small id="quem">Acesso restrito</small></div>
+  <img src="logo-ipvp-branca.png" alt="Igreja Presbiteriana em Várzea do Poço" class="logo">
+  <div class="topo-nome"><strong>Tesouraria IPVP 2.0</strong><small id="quem">Acesso restrito</small></div>
   <button id="tema" class="pilula" aria-label="Alternar claro e escuro">☀/☾</button>
 </header>
 
 <main>
   <section id="login" class="cartao">
-    <h1>Entrar</h1>
+    <p class="selo-versao">Versão 2.0 · 2027</p>
+    <h1>Tesouraria IPVP 2.0</h1>
     <p class="muted">Use o usuário e a senha definidos na instalação.</p>
     <form id="login-form" method="post" action="#">
     <label>Usuário
@@ -48,9 +51,10 @@
       <div class="cartao"><small>Receitas no mês</small><strong id="rec-mes">R$ ••••</strong></div>
       <div class="cartao"><small>Despesas no mês</small><strong id="des-mes">R$ ••••</strong></div>
     </div>
+    <div class="cartao grafico-cartao"><h3>Receitas × despesas — últimos 12 meses</h3><div id="painel-grafico-meses" class="grafico"></div></div>
+    <div class="cartao grafico-cartao"><h3>Por categoria</h3><div id="painel-grafico-categorias" class="grafico"></div></div>
     <div class="cartao"><h3>Últimos lançamentos</h3><ul id="ultimos" class="lista"></ul></div>
   </section>
-
 
   <section id="lancar" hidden>
     <div class="cartao">
@@ -67,7 +71,10 @@
           <label>Categoria <select id="lan-categoria" required></select></label>
           <label id="lan-membro-campo" hidden>Membro (dízimo) <select id="lan-membro"><option value="">Selecione o membro</option></select></label>
           <label class="largo">Descrição <input id="lan-descricao" maxlength="160" placeholder="Ex.: Dízimo, oferta do culto, energia elétrica" required></label>
-          <label class="largo">Comprovante <input disabled placeholder="Anexar depois (em breve)"></label>
+          <label class="largo">Comprovante (foto ou PDF, opcional)
+            <input id="lan-comprovante" type="file" accept="image/*,application/pdf">
+            <small class="muted" id="lan-comprovante-nome">Nenhum arquivo escolhido. O envio acontece ao confirmar.</small>
+          </label>
         </div>
         <button class="primario" type="submit">Revisar lançamento</button>
         <p id="lan-erro" class="erro" role="alert"></p>
@@ -85,30 +92,224 @@
   </section>
 
   <section id="relatorios" hidden>
-    <div class="cartao"><div class="cabecalho-cartao"><h2>Relatórios</h2><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div><div id="rel-conteudo"></div></div>
+    <div class="cartao"><div class="cabecalho-cartao"><h2>Relatórios</h2><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div>
+      <div class="grafico" id="rel-grafico-meses"></div>
+      <div class="grafico" id="rel-grafico-categorias"></div>
+      <div id="rel-conteudo"></div>
+    </div>
   </section>
 
   <section id="dizimos" hidden>
     <div class="cartao"><div class="cabecalho-cartao"><h2>Dízimos</h2><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div><ul id="diz-lista" class="lista"></ul></div>
   </section>
 
+  <section id="lancamentos" hidden>
+    <div class="cartao">
+      <div class="cabecalho-cartao"><button type="button" class="voltar" data-voltar-mais>‹ Mais</button><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div>
+      <h2>Lançamentos</h2>
+      <form id="lanc-busca-form" class="busca-grade">
+        <label>Buscar <input id="lanc-busca" type="search" placeholder="Descrição, categoria, membro…" autocomplete="off"></label>
+        <label>Tipo
+          <select id="lanc-tipo">
+            <option value="">Receitas e despesas</option>
+            <option value="receita">Só receitas</option>
+            <option value="despesa">Só despesas</option>
+          </select>
+        </label>
+        <button class="secundario" type="submit">Buscar</button>
+      </form>
+      <p id="lanc-status" class="muted" role="status"></p>
+      <ul id="lanc-lista" class="lista lista-acoes"></ul>
+    </div>
+    <div id="lanc-editor" class="cartao confirmacao" hidden>
+      <h3 id="lanc-editor-titulo">Editar lançamento</h3>
+      <form id="lanc-editar-form">
+        <div class="form-grade">
+          <label>Data <input id="ed-data" type="date" required></label>
+          <label>Valor (R$) <input id="ed-valor" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
+          <label>Categoria <select id="ed-categoria" required></select></label>
+          <label>Tipo <input id="ed-tipo" disabled></label>
+          <label class="largo">Descrição <input id="ed-descricao" maxlength="200" required></label>
+          <label class="largo">Comprovante (URL) <input id="ed-comprovante" type="url" placeholder="Sem comprovante"></label>
+        </div>
+        <div class="acoes">
+          <button id="ed-cancelar" class="secundario" type="button">Cancelar</button>
+          <button class="primario" type="submit">Revisar alteração</button>
+        </div>
+      </form>
+      <div id="ed-confirmacao" hidden>
+        <h4>Confira a alteração</h4>
+        <dl id="ed-resumo"></dl>
+        <div class="acoes">
+          <button id="ed-voltar" class="secundario" type="button">Voltar e corrigir</button>
+          <button id="ed-confirmar" class="primario" type="button">Confirmar alteração</button>
+        </div>
+      </div>
+      <p id="ed-resultado" role="status"></p>
+    </div>
+    <input id="lanc-comprovante-arquivo" type="file" accept="image/*,application/pdf" hidden>
+  </section>
+
+  <section id="recibos" hidden>
+    <div class="cartao">
+      <div class="cabecalho-cartao"><button type="button" class="voltar" data-voltar-mais>‹ Mais</button><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div>
+      <h2>Recibos</h2>
+      <button id="recibo-novo" class="primario" type="button">＋ Novo recibo</button>
+      <p id="rec-status" class="muted" role="status"></p>
+      <ul id="rec-lista" class="lista lista-acoes"></ul>
+    </div>
+    <div id="recibo-editor" class="cartao confirmacao" hidden>
+      <h3 id="recibo-editor-titulo">Novo recibo</h3>
+      <form id="recibo-form">
+        <div class="form-grade">
+          <label>Data <input id="rec-data" type="date" required></label>
+          <label>Beneficiário <input id="rec-beneficiario" maxlength="160" required placeholder="Quem recebe"></label>
+          <label class="largo">Detalhe <input id="rec-detalhe" maxlength="240" placeholder="Ex.: Pagamento de serviços, reembolso…"></label>
+        </div>
+        <h4>Itens</h4>
+        <div id="rec-itens"></div>
+        <button id="rec-item-adicionar" class="secundario" type="button">＋ Adicionar item</button>
+        <div class="form-grade">
+          <label>Desconto (R$) <input id="rec-desconto" type="number" inputmode="decimal" min="0" step="0.01" value="0"></label>
+          <label>Total <input id="rec-total" disabled value="R$ 0,00"></label>
+        </div>
+        <div class="acoes">
+          <button id="rec-cancelar" class="secundario" type="button">Cancelar</button>
+          <button class="primario" type="submit">Salvar recibo</button>
+        </div>
+        <p id="rec-resultado" role="status"></p>
+      </form>
+    </div>
+    <div id="recibo-visualizacao" class="cartao" hidden>
+      <h3>Recibo</h3>
+      <div id="recibo-folha-tela"></div>
+      <div class="acoes">
+        <button id="recibo-fechar" class="secundario" type="button">Fechar</button>
+        <button id="recibo-imprimir" class="primario" type="button">Imprimir / salvar PDF</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="membros" hidden>
+    <div class="cartao">
+      <div class="cabecalho-cartao"><button type="button" class="voltar" data-voltar-mais>‹ Mais</button></div>
+      <h2>Membros</h2>
+      <p class="muted">Usados na seleção do dízimo ao lançar.</p>
+      <form id="membro-form" class="busca-grade">
+        <label>Nome do novo membro <input id="membro-nome" maxlength="160" required placeholder="Nome completo"></label>
+        <button class="primario" type="submit">Cadastrar membro</button>
+      </form>
+      <p id="membro-status" role="status"></p>
+      <label>Filtrar <input id="membro-filtro" type="search" placeholder="Buscar nome…" autocomplete="off"></label>
+      <ul id="membro-lista" class="lista"></ul>
+    </div>
+  </section>
+
+  <section id="compromissos" hidden>
+    <div class="cartao">
+      <div class="cabecalho-cartao"><button type="button" class="voltar" data-voltar-mais>‹ Mais</button><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div>
+      <h2>Compromissos</h2>
+      <button id="comp-novo" class="primario" type="button">＋ Novo compromisso</button>
+      <p id="comp-status" class="muted" role="status"></p>
+      <ul id="comp-lista" class="lista lista-acoes"></ul>
+    </div>
+    <div id="comp-editor" class="cartao confirmacao" hidden>
+      <h3 id="comp-editor-titulo">Novo compromisso</h3>
+      <form id="comp-form">
+        <div class="form-grade">
+          <label class="largo">Nome / descrição <input id="comp-nome" maxlength="180" required></label>
+          <label>Categoria <select id="comp-categoria"></select></label>
+          <label>Tipo <input id="comp-tipo" list="comp-tipos" maxlength="60" placeholder="Mensal, parcelado…">
+            <datalist id="comp-tipos"><option value="Mensal"></option><option value="Parcelado"></option><option value="Anual"></option><option value="Único"></option></datalist>
+          </label>
+          <label>Parcelas <input id="comp-parcelas" type="number" min="1" step="1" value="1"></label>
+          <label>Valor da parcela / base (R$) <input id="comp-valor" type="number" inputmode="decimal" min="0" step="0.01" required></label>
+          <label class="salvar-acesso"><input id="comp-ativo" type="checkbox" checked> <span>Ativo</span></label>
+          <label class="largo">Observação <textarea id="comp-obs" rows="2" maxlength="400"></textarea></label>
+        </div>
+        <div class="acoes">
+          <button id="comp-cancelar" class="secundario" type="button">Cancelar</button>
+          <button class="primario" type="submit">Salvar compromisso</button>
+        </div>
+        <p id="comp-resultado" role="status"></p>
+      </form>
+    </div>
+  </section>
+
+  <section id="importar" hidden>
+    <div class="cartao">
+      <div class="cabecalho-cartao"><button type="button" class="voltar" data-voltar-mais>‹ Mais</button></div>
+      <h2>Importar extrato</h2>
+      <p class="muted">Arquivo <strong>XLSX</strong> ou <strong>PDF</strong> do banco. A leitura é feita neste aparelho; nada é enviado antes de você revisar e confirmar. Confira cada linha: em PDF a leitura é aproximada.</p>
+      <label>Arquivo do extrato <input id="imp-arquivo" type="file" accept=".xlsx,.pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/pdf"></label>
+      <p id="imp-status" role="status"></p>
+      <div id="imp-previa" hidden>
+        <div class="imp-resumo">
+          <strong id="imp-resumo-texto"></strong>
+          <span>
+            <button id="imp-todos" class="secundario pequeno" type="button">Selecionar todos</button>
+            <button id="imp-nenhum" class="secundario pequeno" type="button">Desmarcar</button>
+          </span>
+        </div>
+        <div class="imp-tabela-wrap"><table class="imp-tabela">
+          <thead><tr><th>✓</th><th>Data</th><th>Descrição</th><th>Tipo</th><th>Categoria</th><th>Valor (R$)</th></tr></thead>
+          <tbody id="imp-linhas"></tbody>
+        </table></div>
+        <button id="imp-confirmar" class="primario" type="button">Revisar e importar selecionados</button>
+        <p id="imp-resultado" role="status"></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="logs" hidden>
+    <div class="cartao">
+      <div class="cabecalho-cartao"><button type="button" class="voltar" data-voltar-mais>‹ Mais</button></div>
+      <h2>Registros (logs)</h2>
+      <label>Filtrar <input id="log-filtro" type="search" placeholder="Usuário, ação, detalhe…" autocomplete="off"></label>
+      <p id="log-status" class="muted" role="status"></p>
+      <ul id="log-lista" class="lista lista-logs"></ul>
+    </div>
+  </section>
+
   <section id="mais" hidden>
     <div class="cartao"><div class="cabecalho-cartao"><h2>Mais</h2><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div>
       <p id="mais-quem" class="muted"></p>
-      <h3>Compromissos ativos</h3><ul id="comp-lista" class="lista"></ul>
+      <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao">Versão 2.0 · 2027</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
+      <div id="mais-atalhos" class="atalhos">
+        <button type="button" data-atalho="lancamentos"><span>☰</span><strong>Lançamentos</strong><small>Buscar, editar, excluir, comprovantes</small></button>
+        <button type="button" data-atalho="recibos"><span>▤</span><strong>Recibos</strong><small>Criar, visualizar e imprimir</small></button>
+        <button type="button" data-atalho="membros"><span>♥</span><strong>Membros</strong><small>Cadastro para os dízimos</small></button>
+        <button type="button" data-atalho="compromissos"><span>◷</span><strong>Compromissos</strong><small>Contas e parcelas recorrentes</small></button>
+        <button type="button" data-atalho="importar"><span>⇪</span><strong>Importar extrato</strong><small>XLSX ou PDF do banco</small></button>
+        <button type="button" data-atalho="logs"><span>≡</span><strong>Registros</strong><small>Quem fez o quê (logs)</small></button>
+      </div>
+      <p id="mais-conselho" class="aviso-inline" hidden>Acesso do Conselho: somente relatórios.</p>
       <button id="sair" class="secundario">Sair</button>
     </div>
   </section>
   <p id="aviso" class="aviso" hidden></p>
 </main>
 
+<div id="modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+  <div class="modal-caixa">
+    <h3 id="modal-titulo"></h3>
+    <p id="modal-texto"></p>
+    <div class="acoes">
+      <button id="modal-cancelar" class="secundario" type="button">Cancelar</button>
+      <button id="modal-ok" class="primario" type="button">Confirmar</button>
+    </div>
+  </div>
+</div>
+
+<div id="recibo-impressao" aria-hidden="true"></div>
+
 <nav class="barra" aria-label="Acesso rápido">
-  <button data-tela="painel" class="ativo"><span>⌂</span>Início</button>
+  <button data-tela="painel" id="nav-painel" class="ativo"><span>⌂</span>Início</button>
   <button data-tela="lancar" id="nav-lancar"><span>＋</span>Lançar</button>
   <button data-tela="relatorios"><span>▦</span>Relatórios</button>
-  <button data-tela="dizimos"><span>♥</span>Dízimos</button>
+  <button data-tela="dizimos" id="nav-dizimos"><span>♥</span>Dízimos</button>
   <button data-tela="mais"><span>•••</span>Mais</button>
 </nav>
-<script src="app.js?v=20261224-fin4"></script>
+<script src="app.js?v=20261224-tesouraria2-2"></script>
 </body>
 </html>
