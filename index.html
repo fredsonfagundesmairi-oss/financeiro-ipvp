@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icone-180.png">
 <link rel="icon" href="icone-192.png">
 <script>try{var t=localStorage.getItem('tesouraria2-tema');if(t==='escuro')document.documentElement.dataset.tema='escuro';}catch(e){}</script>
-<link rel="stylesheet" href="styles.css?v=20261224-tesouraria2-2">
+<link rel="stylesheet" href="styles.css?v=20261224-tesouraria2-4">
 </head>
 <body>
 <header class="topo">
@@ -20,6 +20,14 @@
   <button id="tema" class="pilula" aria-label="Alternar claro e escuro">☀/☾</button>
 </header>
 
+<div id="demo-banner" class="demo-banner" hidden>
+  <strong>DEMONSTRAÇÃO</strong><span>Dados fictícios — nada é gravado na planilha.</span>
+  <span class="demo-trocar">Ver como:
+    <button type="button" data-demo-papel="pastor">Pastor</button>
+    <button type="button" data-demo-papel="tesoureira">Tesoureira</button>
+    <button type="button" data-demo-papel="conselho">Conselho</button>
+  </span>
+</div>
 <main>
   <section id="login" class="cartao">
     <p class="selo-versao">Versão 2.0 · 2027</p>
@@ -39,6 +47,16 @@
     <button id="entrar" type="submit" class="primario">Entrar</button>
     </form>
     <p id="login-erro" class="erro" role="alert"></p>
+    <div class="demo-caixa">
+      <strong>Quer só conhecer?</strong>
+      <p class="muted">Veja o aplicativo funcionando com dados fictícios, sem senha e sem tocar na planilha verdadeira.</p>
+      <button type="button" id="ver-demonstracao" class="primario demo-botao">▶ Ver demonstração</button>
+      <div class="demo-papeis" role="group" aria-label="Entrar na demonstração como">
+        <button type="button" class="secundario" data-demo-papel="pastor">Pastor</button>
+        <button type="button" class="secundario" data-demo-papel="tesoureira">Tesoureira</button>
+        <button type="button" class="secundario" data-demo-papel="conselho">Conselho</button>
+      </div>
+    </div>
     <details><summary>Configuração (só na instalação)</summary>
       <label>URL do backend <input id="backend" placeholder="https://script.google.com/macros/s/.../exec"></label>
       <button id="salvar-backend" class="secundario">Salvar URL neste aparelho</button>
@@ -51,6 +69,7 @@
       <div class="cartao"><small>Receitas no mês</small><strong id="rec-mes">R$ ••••</strong></div>
       <div class="cartao"><small>Despesas no mês</small><strong id="des-mes">R$ ••••</strong></div>
     </div>
+    <button type="button" class="cartao atalho-destaque" data-abrir-historico="painel"><span aria-hidden="true">▦</span><span><strong>Histórico 2026</strong><small>Entradas, saídas e saldo do ano — por categoria e mês a mês</small></span><span aria-hidden="true">›</span></button>
     <div class="cartao grafico-cartao"><h3>Receitas × despesas — últimos 12 meses</h3><div id="painel-grafico-meses" class="grafico"></div></div>
     <div class="cartao grafico-cartao"><h3>Por categoria</h3><div id="painel-grafico-categorias" class="grafico"></div></div>
     <div class="cartao"><h3>Últimos lançamentos</h3><ul id="ultimos" class="lista"></ul></div>
@@ -92,6 +111,7 @@
   </section>
 
   <section id="relatorios" hidden>
+    <button type="button" class="cartao atalho-destaque" data-abrir-historico="relatorios"><span aria-hidden="true">▦</span><span><strong>Histórico 2026</strong><small>Entradas, saídas e saldo do ano — por categoria e mês a mês</small></span><span aria-hidden="true">›</span></button>
     <div class="cartao"><div class="cabecalho-cartao"><h2>Relatórios</h2><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div>
       <div class="grafico" id="rel-grafico-meses"></div>
       <div class="grafico" id="rel-grafico-categorias"></div>
@@ -271,10 +291,71 @@
     </div>
   </section>
 
+  <section id="historico" hidden>
+    <div class="cartao">
+      <div class="cabecalho-cartao"><button type="button" class="voltar" id="hist-voltar">‹ Voltar</button><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div>
+      <h2>Histórico 2026</h2>
+      <p class="muted">Relatório do ano de 2026: entradas, saídas e saldo, por categoria e mês a mês. Os valores nascem ocultos — toque no olho para mostrar.</p>
+      <p id="hist-aviso" class="aviso-inline" hidden></p>
+      <p id="hist-status" class="muted" role="status">Carregando…</p>
+      <div class="grade grade-3">
+        <div class="cartao mini"><small>Entradas 2026</small><strong id="hist-entradas" class="valor-rec">R$ ••••</strong></div>
+        <div class="cartao mini"><small>Saídas 2026</small><strong id="hist-saidas" class="valor-des">R$ ••••</strong></div>
+        <div class="cartao mini"><small>Saldo 2026</small><strong id="hist-saldo">R$ ••••</strong></div>
+      </div>
+      <form id="hist-filtros" class="busca-grade hist-filtros">
+        <label>Buscar <input id="hist-busca" type="search" placeholder="Categoria ou mês…" autocomplete="off"></label>
+        <label>Mês
+          <select id="hist-mes">
+            <option value="">Todos os meses</option>
+            <option value="1">Janeiro</option><option value="2">Fevereiro</option><option value="3">Março</option>
+            <option value="4">Abril</option><option value="5">Maio</option><option value="6">Junho</option>
+            <option value="7">Julho</option><option value="8">Agosto</option><option value="9">Setembro</option>
+            <option value="10">Outubro</option><option value="11">Novembro</option><option value="12">Dezembro</option>
+          </select>
+        </label>
+        <label>Categoria <select id="hist-categoria"><option value="">Todas as categorias</option></select></label>
+        <label>Tipo
+          <select id="hist-tipo">
+            <option value="">Entradas e saídas</option>
+            <option value="receita">Só entradas</option>
+            <option value="despesa">Só saídas</option>
+          </select>
+        </label>
+        <button id="hist-limpar" class="secundario" type="button">Limpar filtros</button>
+      </form>
+      <p id="hist-filtro-resumo" class="muted" role="status"></p>
+      <div id="hist-conteudo"></div>
+    </div>
+  </section>
+
+  <section id="saldo-abertura" hidden>
+    <div class="cartao confirmacao">
+      <div class="cabecalho-cartao"><button type="button" class="voltar" data-voltar-mais>‹ Mais</button><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div>
+      <h2>Saldo 2026 — abertura de 2027</h2>
+      <p class="aviso-inline"><strong>Só na virada do ano.</strong> Este lançamento de abertura fica preparado aqui, mas só deve ser confirmado depois de fechar 2026: conferir o saldo final, arquivar o Histórico 2026 e só então confirmar. Confirmar antes da hora grava um saldo que ainda pode mudar.</p>
+      <p id="saldo-status" class="muted" role="status">Carregando prévia…</p>
+      <dl id="saldo-previa"></dl>
+      <p id="saldo-existente" class="aviso-inline" hidden></p>
+      <form id="saldo-form">
+        <label>Valor a lançar (R$)
+          <input id="saldo-valor" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0,00" autocomplete="off">
+          <small class="muted">O campo nasce vazio para não expor o valor. Use o botão abaixo para preencher com o saldo calculado de 2026, ou digite o valor conferido.</small>
+        </label>
+        <button id="saldo-preencher" class="secundario" type="button">Preencher com o saldo de 2026</button>
+        <label class="salvar-acesso"><input id="saldo-confirmado" type="checkbox"> <span>Confirmo o lançamento de abertura<small>Receita em 01/01/2027, categoria “Outras Receitas”, descrição “Saldo 2026”, no valor acima. Se já existir, o servidor recusa a duplicidade.</small></span></label>
+        <button id="saldo-confirmar" class="primario" type="submit">Revisar e confirmar Saldo 2026</button>
+        <p id="saldo-resultado" role="status"></p>
+      </form>
+    </div>
+  </section>
+
   <section id="mais" hidden>
     <div class="cartao"><div class="cabecalho-cartao"><h2>Mais</h2><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div>
       <p id="mais-quem" class="muted"></p>
       <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao">Versão 2.0 · 2027</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
+      <button type="button" class="atalho-destaque atalho-mais" data-abrir-historico="mais"><span aria-hidden="true">▦</span><span><strong>Histórico 2026</strong><small>Entradas, saídas e saldo do ano — por categoria e mês a mês</small></span><span aria-hidden="true">›</span></button>
+      <button type="button" id="mais-saldo-abertura" class="atalho-destaque atalho-mais" data-atalho="saldo-abertura" hidden><span aria-hidden="true">◷</span><span><strong>Saldo 2026 — abertura de 2027</strong><small>Só pastor · preparado para a virada do ano (01/01/2027)</small></span><span aria-hidden="true">›</span></button>
       <div id="mais-atalhos" class="atalhos">
         <button type="button" data-atalho="lancamentos"><span>☰</span><strong>Lançamentos</strong><small>Buscar, editar, excluir, comprovantes</small></button>
         <button type="button" data-atalho="recibos"><span>▤</span><strong>Recibos</strong><small>Criar, visualizar e imprimir</small></button>
@@ -283,7 +364,7 @@
         <button type="button" data-atalho="importar"><span>⇪</span><strong>Importar extrato</strong><small>XLSX ou PDF do banco</small></button>
         <button type="button" data-atalho="logs"><span>≡</span><strong>Registros</strong><small>Quem fez o quê (logs)</small></button>
       </div>
-      <p id="mais-conselho" class="aviso-inline" hidden>Acesso do Conselho: somente relatórios.</p>
+      <p id="mais-conselho" class="aviso-inline" hidden>Acesso do Conselho: somente relatórios (incluindo o Histórico 2026).</p>
       <button id="sair" class="secundario">Sair</button>
     </div>
   </section>
@@ -310,6 +391,6 @@
   <button data-tela="dizimos" id="nav-dizimos"><span>♥</span>Dízimos</button>
   <button data-tela="mais"><span>•••</span>Mais</button>
 </nav>
-<script src="app.js?v=20261224-tesouraria2-2"></script>
+<script src="app.js?v=20261224-tesouraria2-4"></script>
 </body>
 </html>

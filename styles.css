@@ -173,3 +173,52 @@ span.barra-rec{background:#1a936f}span.barra-des{background:#c0392b}
   #recibo-impressao{display:block}
   .folha-recibo{border:0;border-radius:0;padding:8mm 6mm}
 }
+
+/* Histórico 2026 + Saldo de abertura */
+.atalho-destaque{display:flex;align-items:center;gap:14px;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.atalho-destaque>span:first-child{font-size:26px;color:#0e4d64}
+:root[data-tema=escuro] .atalho-destaque>span:first-child{color:#f0c268}
+.atalho-destaque>span:nth-child(2){flex:1;min-width:0}
+.atalho-destaque strong{display:block;font-size:18px}
+.atalho-destaque small{display:block;opacity:.72;line-height:1.35;margin-top:2px}
+.atalho-destaque>span:last-child{font-size:28px;opacity:.55}
+button.atalho-destaque{border:2px solid #c9a24b}
+.atalho-mais{border-radius:20px;padding:16px;margin:12px 0;background:#0a254008}
+:root[data-tema=escuro] .atalho-mais{background:#ffffff0d}
+.grade-3{grid-template-columns:repeat(3,1fr)}
+.grade .mini{margin:0;padding:16px}
+.grade .mini strong{font-size:19px;overflow-wrap:anywhere}
+.tabela-wrap{overflow-x:auto;margin:0 -6px;padding:0 6px}
+.tabela-wrap table{min-width:340px}
+#historico h3{margin:22px 0 4px}
+.hist-filtros label{margin:10px 0}
+#saldo-previa{display:grid;grid-template-columns:auto 1fr;gap:10px 18px;margin:16px 0}
+#saldo-previa dt{font-weight:700;opacity:.75}
+#saldo-previa dd{margin:0;text-align:right;font-weight:600}
+#saldo-form .secundario{width:100%;margin:4px 0 8px}
+@media (min-width:768px){
+  .hist-filtros{grid-template-columns:2fr 1fr 1fr 1fr auto;align-items:end}
+  #painel .atalho-destaque{grid-column:1/-1}
+}
+@media (max-width:560px){
+  .grade-3{grid-template-columns:1fr}
+  .grade .mini strong{font-size:22px}
+}
+
+/* Demonstração + acabamento estilo Caminhada */
+.demo-caixa{margin-top:20px;padding:18px;border:2px dashed #c9a24b;border-radius:20px;background:#c9a24b14}
+.demo-caixa p{margin:6px 0 14px;line-height:1.4}
+.demo-botao{background:linear-gradient(135deg,#0a2540,#0e4d64)}
+.demo-papeis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.demo-papeis .secundario{padding:0 8px}
+.demo-banner{position:sticky;top:66px;z-index:6;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:10px 14px;background:#c9a24b;color:#231a05;font-size:14px;text-align:center;box-shadow:0 8px 24px #0003}
+.demo-banner[hidden]{display:none}
+.demo-banner strong{letter-spacing:.12em}
+.demo-trocar{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center}
+.demo-trocar button{min-height:40px;border:1px solid #231a0555;border-radius:999px;background:#ffffff55;padding:0 14px;font-weight:700}
+:root[data-tema=escuro] .cartao{border:1px solid #ffffff14}
+:root[data-tema=escuro] input,:root[data-tema=escuro] select,:root[data-tema=escuro] textarea{border-color:#ffffff2b;background:#000}
+.cartao{border:1px solid #0a254012}
+.barra{border:1px solid #ffffff88}
+:root[data-tema=escuro] .barra{border-color:#ffffff22;background:rgba(28,28,30,.72)}
+@media(max-width:520px){.demo-papeis{grid-template-columns:1fr}.demo-banner{top:58px}}

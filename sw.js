@@ -1,4 +1,4 @@
-const VERSAO='20261224-tesouraria2-2';
+const VERSAO='20261224-tesouraria2-4';
 const CASCA=['./','index.html','styles.css?v='+VERSAO,'app.js?v='+VERSAO,'manifest.webmanifest','logo-ipvp-branca.png','icone-192.png','icone-512.png','icone-180.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(VERSAO).then(c=>c.addAll(CASCA))));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==VERSAO).map(k=>caches.delete(k))))));
