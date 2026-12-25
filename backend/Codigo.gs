@@ -920,6 +920,11 @@ function validarLancamento_(lan) {
   var valor = num_(lan.valor);
   if (!valor || valor <= 0) throw new Error('Valor deve ser maior que zero.');
   var descricao = String(lan.descricao || '').trim();
+  var membroLan = String(lan.membro || '').trim();
+  if (membroLan && (lan.categoria === 'Dízimo' || lan.categoria === 'Oferta') &&
+      descricao.toLowerCase().indexOf(membroLan.toLowerCase()) < 0) {
+    descricao = membroLan + (descricao ? ' — ' + descricao : '');
+  }
   if (!descricao) throw new Error('Informe a descrição.');
   if (lan.categoria === 'Dízimo' && !String(lan.membro || '').trim()) throw new Error('Selecione o membro do dízimo.');
   var data = dataObj_(lan.data);
@@ -1336,7 +1341,7 @@ function extratoImportar_(sessao, lote) {
       var categoria = String(item.categoria || '').trim();
       if (!categoria) categoria = tipo === 'receita' ? 'Outras Receitas' : 'Outras Despesas';
       var membro = String(item.membro || '').trim();
-      if (categoria === 'Dízimo' && membro && descricao.toLowerCase().indexOf(membro.toLowerCase()) < 0) {
+      if ((categoria === 'Dízimo' || categoria === 'Oferta') && membro && descricao.toLowerCase().indexOf(membro.toLowerCase()) < 0) {
         descricao = membro + ' — ' + descricao;
       }
       if (CATEGORIAS[tipo].indexOf(categoria) < 0) return ignorar('categoria inválida');
