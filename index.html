@@ -7,11 +7,11 @@
 <meta name="application-name" content="Tesouraria IPVP 2.0">
 <meta name="apple-mobile-web-app-title" content="Tesouraria">
 <title>Tesouraria IPVP 2.0 — Versão 2.0 · 2027</title>
-<link rel="manifest" href="manifest.webmanifest?v=20261224-tesouraria2-14">
-<link rel="apple-touch-icon" href="icone-180.png?v=20261224-tesouraria2-14">
-<link rel="icon" href="icone-192.png?v=20261224-tesouraria2-14">
+<link rel="manifest" href="manifest.webmanifest?v=20261224-tesouraria2-16">
+<link rel="apple-touch-icon" href="icone-180.png?v=20261224-tesouraria2-16">
+<link rel="icon" href="icone-192.png?v=20261224-tesouraria2-16">
 <script>try{var t=localStorage.getItem('tesouraria2-tema');if(t==='escuro')document.documentElement.dataset.tema='escuro';}catch(e){}</script>
-<link rel="stylesheet" href="styles.css?v=20261224-tesouraria2-14">
+<link rel="stylesheet" href="styles.css?v=20261224-tesouraria2-16">
 </head>
 <body>
 <header class="topo">
@@ -30,7 +30,7 @@
 </div>
 <main>
   <section id="login" class="cartao">
-    <p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 14</p>
+    <p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 16</p>
     <h1>Tesouraria IPVP 2.0</h1>
     <p class="muted">Use o usuário e a senha definidos na instalação.</p>
     <form id="login-form" method="post" action="#">
@@ -159,6 +159,11 @@
           <label>Valor (R$) <input id="ed-valor" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
           <label>Categoria <select id="ed-categoria" required></select></label>
           <label>Tipo <input id="ed-tipo" disabled></label>
+          <label class="largo" id="ed-membro-campo">Membro (dízimo/oferta) — busque no rol ou troque a pessoa
+            <span class="membro-busca"><input id="ed-membro" type="search" list="ed-membros-lista" autocomplete="off" placeholder="Buscar membro…">
+            <button id="ed-membro-novo" class="secundario pequeno" type="button">＋ Novo membro</button></span>
+            <datalist id="ed-membros-lista" data-membros></datalist>
+          </label>
           <label class="largo">Descrição <input id="ed-descricao" maxlength="200" required></label>
           <label class="largo">Comprovante (URL) <input id="ed-comprovante" type="url" placeholder="Sem comprovante"></label>
         </div>
@@ -274,9 +279,10 @@
           </span>
         </div>
         <div class="imp-tabela-wrap"><table class="imp-tabela">
-          <thead><tr><th>✓</th><th>Data</th><th>Descrição do extrato</th><th>Tipo</th><th>Categoria</th><th>Membro (dízimo)</th><th>Valor (R$)</th><th>Situação</th></tr></thead>
+          <thead><tr><th>✓</th><th>Data</th><th>Descrição do extrato</th><th>Tipo</th><th>Categoria</th><th>Membro (dízimo/oferta)</th><th>Valor (R$)</th><th>Situação</th></tr></thead>
           <tbody id="imp-linhas"></tbody>
         </table></div>
+        <datalist id="imp-membros-lista" data-membros></datalist>
         <button id="imp-confirmar" class="primario" type="button">Importar selecionados agora</button>
         <p id="imp-resultado" role="status"></p>
       </div>
@@ -355,7 +361,7 @@
   <section id="mais" hidden>
     <div class="cartao"><div class="cabecalho-cartao"><h2>Mais</h2><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
       <p id="mais-quem" class="muted"></p>
-      <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 14</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
+      <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 16</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
       <button type="button" class="atalho-destaque atalho-mais" data-abrir-historico="mais"><span aria-hidden="true">▦</span><span><strong>Histórico 2026</strong><small>Entradas, saídas e saldo do ano — por categoria e mês a mês</small></span><span aria-hidden="true">›</span></button>
       <button type="button" id="mais-saldo-abertura" class="atalho-destaque atalho-mais" data-atalho="saldo-abertura" hidden><span aria-hidden="true">◷</span><span><strong>Saldo 2026 — abertura de 2027</strong><small>Só pastor · preparado para a virada do ano (01/01/2027)</small></span><span aria-hidden="true">›</span></button>
       <div id="mais-atalhos" class="atalhos">
@@ -404,6 +410,6 @@
   <button data-tela="relatorios" id="nav-relatorios" hidden><span>▦</span>Relatórios</button>
   <button data-tela="mais"><span>•••</span>Mais</button>
 </nav>
-<script src="app.js?v=20261224-tesouraria2-14"></script>
+<script src="app.js?v=20261224-tesouraria2-16"></script>
 </body>
 </html>

@@ -378,3 +378,48 @@ button.atalho-destaque{border:2px solid #c9a24b}
 .pnob-nota{font-size:.82rem;color:#444}.pnob-final{margin-top:22px}
 @media(max-width:700px){.pnob-grade{grid-template-columns:1fr}}
 @media print{.pnob-grade{grid-template-columns:1fr 1fr;gap:12px}.pnob-tab{font-size:.78rem}}
+
+.membro-busca{display:flex;gap:8px;align-items:center}.membro-busca input{flex:1}.imp-membro{min-width:190px}.imp-membro-novo{margin-top:6px;white-space:nowrap}
+
+/* ===== Modo claro: profundidade elegante (sombra, borda, gradiente sutil) ===== */
+/* Só claro: o escuro preto/grafite fica exatamente como estava. */
+:root:not([data-tema=escuro]) body{background:linear-gradient(180deg,#eef3f8 0%,#e3ebf3 55%,#dbe6f0 100%)}
+:root:not([data-tema=escuro]) .cartao{background:linear-gradient(165deg,#ffffff 0%,#fbfdfe 55%,#f2f7fb 100%);border:1px solid #d7e3ee;box-shadow:0 1px 2px rgba(10,37,64,.05),0 10px 26px rgba(10,37,64,.10),0 24px 48px -24px rgba(10,37,64,.22),inset 0 1px 0 #ffffff}
+:root:not([data-tema=escuro]) .cartao.destaque{background:linear-gradient(140deg,#0c2d4e 0%,#0a2540 45%,#0e4d64 100%);border-color:#c9a24b;box-shadow:0 2px 4px rgba(10,37,64,.18),0 16px 34px rgba(10,37,64,.28),0 30px 56px -26px rgba(10,37,64,.45),inset 0 1px 0 rgba(255,255,255,.22)}
+/* Pílulas/mini-cards de valores: o coração do pedido */
+:root:not([data-tema=escuro]) .grade .mini,
+:root:not([data-tema=escuro]) .saldos-destaque .saldo-mini,
+:root:not([data-tema=escuro]) .cartao-mini,
+:root:not([data-tema=escuro]) .conta-rapida,
+:root:not([data-tema=escuro]) .sincronizar-caixa{background:linear-gradient(160deg,#ffffff 0%,#f6fafc 60%,#edf4f9 100%);border:1px solid #d9e5ef;box-shadow:0 1px 2px rgba(10,37,64,.05),0 8px 20px rgba(10,37,64,.09),inset 0 1px 0 #ffffff}
+:root:not([data-tema=escuro]) .conta-rapida{border-color:rgba(201,162,39,.55)}
+:root:not([data-tema=escuro]) .destaque .saldo-mini{background:linear-gradient(160deg,rgba(255,255,255,.20),rgba(255,255,255,.07));border:1px solid rgba(255,255,255,.28);box-shadow:0 8px 20px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.35)}
+/* Botões-pílula */
+:root:not([data-tema=escuro]) .primario{background:linear-gradient(180deg,#12617c,#0e4d64 55%,#0b4256);box-shadow:0 2px 4px rgba(14,77,100,.22),0 12px 24px -10px rgba(14,77,100,.55),inset 0 1px 0 rgba(255,255,255,.28)}
+:root:not([data-tema=escuro]) .primario:active{box-shadow:0 1px 2px rgba(14,77,100,.25),0 6px 14px -8px rgba(14,77,100,.5),inset 0 2px 6px rgba(0,0,0,.18)}
+:root:not([data-tema=escuro]) .primario.perigo{background:linear-gradient(180deg,#c41a30,#b00020 60%,#8f001b)}
+:root:not([data-tema=escuro]) .demo-botao{background:linear-gradient(135deg,#123a5c,#0e4d64)}
+:root:not([data-tema=escuro]) .secundario,
+:root:not([data-tema=escuro]) .botao-mini,
+:root:not([data-tema=escuro]) .voltar,
+:root:not([data-tema=escuro]) .olho{background:linear-gradient(180deg,#ffffff,#f1f6fa);border-color:#c3d4e2;box-shadow:0 1px 2px rgba(10,37,64,.06),0 6px 16px -8px rgba(10,37,64,.28),inset 0 1px 0 #ffffff}
+:root:not([data-tema=escuro]) .destaque .olho{background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,.12));border-color:rgba(255,255,255,.4);box-shadow:0 6px 16px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.4)}
+:root:not([data-tema=escuro]) .perigo-texto{border-color:#e3b3ba}
+/* Segmento, barra e atalhos */
+:root:not([data-tema=escuro]) .segmento{background:linear-gradient(180deg,#dde8f1,#e9f1f7);border:1px solid #cfdeeC;box-shadow:inset 0 2px 6px rgba(10,37,64,.10),inset 0 -1px 0 #ffffff}
+:root:not([data-tema=escuro]) .segmento button.ativo{background:linear-gradient(180deg,#12617c,#0e4d64);box-shadow:0 6px 16px -6px rgba(14,77,100,.6),inset 0 1px 0 rgba(255,255,255,.3)}
+:root:not([data-tema=escuro]) .barra{background:linear-gradient(180deg,rgba(255,255,255,.88),rgba(244,249,252,.78));border:1px solid rgba(255,255,255,.95);box-shadow:0 2px 6px rgba(10,37,64,.08),0 18px 42px rgba(10,37,64,.20),inset 0 1px 0 #ffffff}
+:root:not([data-tema=escuro]) .barra button.ativo{background:linear-gradient(180deg,#12617c,#0e4d64);box-shadow:0 8px 18px -8px rgba(14,77,100,.65),inset 0 1px 0 rgba(255,255,255,.3)}
+:root:not([data-tema=escuro]) .atalhos button,
+:root:not([data-tema=escuro]) .atalho-mais{background:linear-gradient(160deg,#ffffff,#f2f7fb);border:1px solid #d9e5ef;box-shadow:0 1px 2px rgba(10,37,64,.05),0 10px 22px -12px rgba(10,37,64,.28),inset 0 1px 0 #ffffff}
+:root:not([data-tema=escuro]) button.atalho-destaque{border-color:#c9a24b}
+/* Campos e trilhos com leve relevo interno */
+:root:not([data-tema=escuro]) input,
+:root:not([data-tema=escuro]) select,
+:root:not([data-tema=escuro]) textarea{background:linear-gradient(180deg,#fbfdff,#ffffff);border-color:#c3d4e2;box-shadow:inset 0 2px 5px rgba(10,37,64,.06),0 1px 0 #ffffff}
+:root:not([data-tema=escuro]) .graf-cat-trilho{background:linear-gradient(180deg,#dbe7f1,#eaf2f8);box-shadow:inset 0 2px 5px rgba(10,37,64,.12)}
+:root:not([data-tema=escuro]) .selo{box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 2px 6px -3px rgba(10,37,64,.35)}
+:root:not([data-tema=escuro]) .selo-versao{background:linear-gradient(180deg,#f7ecd2,#f0dfb4);box-shadow:0 4px 12px -6px rgba(138,106,31,.55),inset 0 1px 0 #fffdf4}
+:root:not([data-tema=escuro]) .sobre{box-shadow:0 16px 34px rgba(10,37,64,.28),inset 0 1px 0 rgba(255,255,255,.2)}
+:root:not([data-tema=escuro]) .modal-caixa{box-shadow:0 24px 60px rgba(4,16,30,.35),inset 0 1px 0 #ffffff}
+@media (prefers-reduced-transparency:reduce){:root:not([data-tema=escuro]) .barra{background:#fff}}

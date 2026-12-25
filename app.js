@@ -291,6 +291,36 @@ const Puro = (() => {
     return melhor;
   }
 
+  /* Vincula pessoa à descrição sem perder quem enviou o Pix:
+     "Membro — PIX RECEB... — REMETENTE". Trocar a pessoa troca o prefixo. */
+  function vincularMembroDescricao(descricao, membro, membroAnterior) {
+    let d = String(descricao || '').trim();
+    const m = String(membro || '').trim();
+    const ant = String(membroAnterior || '').trim();
+    if (ant && semAcento(d).startsWith(semAcento(ant) + ' — ')) d = d.slice(ant.length + 3).trim();
+    else if (ant && semAcento(d) === semAcento(ant)) d = '';
+    if (!m) return d;
+    if (semAcento(d) === semAcento(m)) return m;
+    if (semAcento(d).startsWith(semAcento(m) + ' — ')) return d;
+    return (m + (d ? ' — ' + d : '')).slice(0, 200);
+  }
+  function membroDaDescricao(descricao, membros) {
+    const d = String(descricao || '').trim();
+    const prefixo = d.split(' — ')[0].trim();
+    const exato = (membros || []).find(m => semAcento(m) === semAcento(prefixo));
+    return exato || sugerirMembro(d, membros);
+  }
+  /* Entrada identificada com nome do rol = Dízimo da pessoa
+     (mantém Oferta se o extrato diz oferta). */
+  function classificarEntradaMembro(item, membros) {
+    const copia = { ...item };
+    if (copia.tipo !== 'receita') { copia.membro = ''; return copia; }
+    copia.membro = sugerirMembro(copia.descricao, membros);
+    if (copia.membro && !['Oferta', 'Ofertas Específicas'].includes(copia.categoria)) copia.categoria = 'Dízimo';
+    if (copia.membro) copia.descricao = vincularMembroDescricao(copia.descricao, copia.membro);
+    return copia;
+  }
+
   /* Marca duplicados: dentro do arquivo e contra lançamentos existentes
      (hash do extrato ou mesma data+tipo+valor+descrição parecida). */
   function marcarDuplicidades(itens, existentes) {
@@ -706,7 +736,7 @@ const Puro = (() => {
   }
   return { CATEGORIAS, esc, moedaReal, semAcento, parseValorBR, dataParaISO, isoParaBR, contaRapidaMes, nomeMesChave,
     dadosPnob, crc32, zipStore, patchCelulasXml, gerarXlsxPnob,
-    valorPorExtenso, sugerirCategoria, sugerirMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens,
+    valorPorExtenso, sugerirCategoria, sugerirMembro, vincularMembroDescricao, membroDaDescricao, classificarEntradaMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens,
     unzipEntradas, parseSharedStrings, parsePlanilhaXml, lerXlsx,
     decodificarPdfString, decodificarPdfHex, extrairTextoConteudoPdf, extrairTextoPdf,
     MESES_HISTORICO, agregarHistorico, filtrarHistorico, SALDO_ABERTURA_2026, validarSaldoAbertura };
@@ -716,7 +746,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Puro;
 /* ================= Parte 2: interface (só no navegador) ================= */
 if (typeof document !== 'undefined') {
 const { CATEGORIAS, esc, moedaReal, semAcento, parseValorBR, dataParaISO, isoParaBR,
-  valorPorExtenso, sugerirMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens, lerXlsx, extrairTextoPdf,
+  valorPorExtenso, sugerirMembro, vincularMembroDescricao, membroDaDescricao, classificarEntradaMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens, lerXlsx, extrairTextoPdf,
   MESES_HISTORICO, filtrarHistorico, SALDO_ABERTURA_2026, validarSaldoAbertura, contaRapidaMes, nomeMesChave,
   dadosPnob, gerarXlsxPnob } = Puro;
 const $ = id => document.getElementById(id);
@@ -1508,7 +1538,32 @@ adicionarLinha(false); renderizarRecentes();
 function preencherMembros(membros) {
   listaMembros = (membros || []).map(m => typeof m === 'string' ? m : (m.nome || '')).filter(Boolean);
   document.querySelectorAll('.lan-membro').forEach(sel => { const v = sel.value; sel.innerHTML = opcoesMembros(v); });
+  document.querySelectorAll('datalist[data-membros]').forEach(dl => {
+    dl.innerHTML = listaMembros.map(m => '<option value="' + esc(m) + '"></option>').join('');
+  });
   renderizarMembros();
+}
+async function garantirMembros() {
+  if (!listaMembros.length) { try { const op = await api('lancar-opcoes'); preencherMembros(op.membros || []); } catch (e) {} }
+  return listaMembros;
+}
+function membroExato(nome) {
+  return listaMembros.find(m => semAcento(m) === semAcento(String(nome || '').trim())) || '';
+}
+/* Cadastra na hora (nome digitado na busca) e já deixa selecionado. */
+async function cadastrarMembroNaHora(campo, statusEl) {
+  let nome = campo.value.trim();
+  if (!nome) nome = (prompt('Nome completo do novo membro:') || '').trim();
+  if (!nome) return '';
+  const existente = membroExato(nome);
+  if (existente) { campo.value = existente; return existente; }
+  if (statusEl) statusEl.textContent = 'Cadastrando ' + nome + '…';
+  await api('membro-salvar', { nome });
+  preencherMembros([...listaMembros, nome].sort((a, b) => a.localeCompare(b, 'pt-BR')));
+  campo.value = nome;
+  if (statusEl) statusEl.textContent = '✓ Membro cadastrado: ' + nome + '.';
+  mostrarToast('✓ Membro cadastrado: ' + nome);
+  return nome;
 }
 
 /* ---------------- Lançamentos: buscar/editar/excluir/comprovante ---------------- */
@@ -1567,8 +1622,9 @@ $('lanc-comprovante-arquivo').onchange = async () => {
     carregarLancamentos().catch(() => {});
   } catch (e) { $('lanc-status').textContent = e.message; }
 };
-function abrirEditorLancamento(x) {
+async function abrirEditorLancamento(x) {
   if (!x) return;
+  await garantirMembros();
   editandoLancamento = x; edicaoPendente = null;
   $('lanc-editor-titulo').textContent = 'Editar ' + (x.tipo === 'despesa' ? 'despesa' : 'receita') + ' #' + x.id;
   $('ed-data').value = x.dataISO || dataParaISO(x.data);
@@ -1578,21 +1634,45 @@ function abrirEditorLancamento(x) {
   $('ed-categoria').innerHTML = cats.map(c => '<option' + (c === x.categoria ? ' selected' : '') + '>' + esc(c) + '</option>').join('') +
     (x.categoria && !cats.includes(x.categoria) ? '<option selected>' + esc(x.categoria) + '</option>' : '');
   $('ed-descricao').value = x.descricao || '';
+  const membroAtual = x.tipo === 'receita' ? membroDaDescricao(x.descricao, listaMembros) : '';
+  $('ed-membro').value = membroAtual;
+  $('ed-membro').dataset.anterior = membroAtual;
+  $('ed-membro-campo').hidden = x.tipo !== 'receita';
   $('ed-comprovante').value = x.comprovante || '';
   $('ed-resultado').textContent = '';
   $('lanc-editor').hidden = false;
   $('lanc-editor').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+$('ed-categoria').onchange = () => {
+  if (editandoLancamento && editandoLancamento.tipo === 'receita') $('ed-membro-campo').hidden = false;
+};
+$('ed-membro').addEventListener('change', () => {
+  const exato = membroExato($('ed-membro').value);
+  if (exato) {
+    $('ed-membro').value = exato;
+    if (!['Dízimo', 'Oferta'].includes($('ed-categoria').value)) $('ed-categoria').value = 'Dízimo';
+  }
+});
+$('ed-membro-novo').onclick = async () => {
+  try {
+    const nome = await cadastrarMembroNaHora($('ed-membro'), $('ed-resultado'));
+    if (nome && !['Dízimo', 'Oferta'].includes($('ed-categoria').value)) $('ed-categoria').value = 'Dízimo';
+  } catch (e) { $('ed-resultado').textContent = e.message; }
+};
 $('ed-cancelar').onclick = () => { $('lanc-editor').hidden = true; editandoLancamento = null; edicaoPendente = null; };
 $('lanc-editar-form').onsubmit = async ev => {
   ev.preventDefault();
   if (!editandoLancamento) return;
+  const membroDigitado = editandoLancamento.tipo === 'receita' ? $('ed-membro').value.trim() : '';
+  const membro = membroExato(membroDigitado) || membroDigitado;
   const edicao = { tipo: editandoLancamento.tipo, id: editandoLancamento.id,
-    data: $('ed-data').value, categoria: $('ed-categoria').value,
-    descricao: $('ed-descricao').value.trim(), valor: Number($('ed-valor').value),
+    data: $('ed-data').value, categoria: $('ed-categoria').value, membro,
+    descricao: vincularMembroDescricao($('ed-descricao').value.trim(), membro, $('ed-membro').dataset.anterior || ''),
+    valor: Number($('ed-valor').value),
     comprovante: $('ed-comprovante').value.trim() };
   if (!edicao.valor || edicao.valor <= 0) { $('ed-resultado').textContent = 'Informe um valor maior que zero.'; return; }
-  if (edicao.categoria === 'Dízimo' && !edicao.descricao) { $('ed-resultado').textContent = 'Informe o membro/descrição do dízimo.'; return; }
+  if (edicao.categoria === 'Dízimo' && !membro) { $('ed-resultado').textContent = 'Busque e selecione o membro do dízimo (ou cadastre um novo).'; $('ed-membro').focus(); return; }
+  if (membro && !membroExato(membro)) { $('ed-resultado').textContent = 'Esse nome ainda não está no rol. Toque em “＋ Novo membro” para cadastrar na hora.'; return; }
   // Otimista: corrige na lista na hora e grava em segundo plano.
   const alvo = editandoLancamento;
   const antesEdicao = { dataISO: alvo.dataISO, categoria: alvo.categoria, valor: Number(alvo.valor) || 0 };
@@ -1893,7 +1973,10 @@ function renderizarPreviaImportacao() {
     '<td><select class="imp-tipo"><option value="receita"' + (x.tipo === 'receita' ? ' selected' : '') + '>Receita</option>' +
     '<option value="despesa"' + (x.tipo === 'despesa' ? ' selected' : '') + '>Despesa</option></select></td>' +
     '<td><select class="imp-categoria">' + opcoesCategoria(x.tipo, x.categoria) + '</select></td>' +
-    '<td><select class="imp-membro">' + opcoesMembros(x.membro || '') + '</select></td>' +
+    '<td>' + (x.tipo === 'receita'
+      ? '<input type="search" class="imp-membro" list="imp-membros-lista" autocomplete="off" placeholder="Buscar membro…" value="' + esc(x.membro || '') + '" data-anterior="' + esc(x.membro || '') + '">' +
+        '<button type="button" class="botao-mini imp-membro-novo">＋ Novo membro</button>'
+      : '<span class="muted">—</span>') + '</td>' +
     '<td><input type="number" class="imp-valor" inputmode="decimal" min="0.01" step="0.01" value="' + Number(x.valor).toFixed(2) + '"></td>' +
     '<td>' + (x.duplicado ? '<span class="selo selo-dup">⚠ já lançado</span><small class="muted">' + esc(x.motivoDuplicidade || '') + '</small>' : '<span class="selo selo-ativo">novo</span>') + '</td></tr>'
   ).join('');
@@ -1903,6 +1986,27 @@ function renderizarPreviaImportacao() {
       tr.querySelector('.imp-categoria').innerHTML = opcoesCategoria(tipo, Puro.sugerirCategoria(tr.querySelector('.imp-descricao').value, tipo));
       atualizarResumoImportacao();
     };
+    const campoMembro = tr.querySelector('.imp-membro');
+    if (campoMembro) {
+      campoMembro.addEventListener('change', () => {
+        const exato = membroExato(campoMembro.value);
+        if (exato) {
+          campoMembro.value = exato;
+          const cat = tr.querySelector('.imp-categoria');
+          if (!['Dízimo', 'Oferta', 'Ofertas Específicas'].includes(cat.value)) cat.value = 'Dízimo';
+          const desc = tr.querySelector('.imp-descricao');
+          desc.value = vincularMembroDescricao(desc.value, exato, campoMembro.dataset.anterior || '');
+          campoMembro.dataset.anterior = exato;
+        }
+        atualizarResumoImportacao();
+      });
+      tr.querySelector('.imp-membro-novo').onclick = async () => {
+        try {
+          const nome = await cadastrarMembroNaHora(campoMembro, $('imp-resultado'));
+          if (nome) campoMembro.dispatchEvent(new Event('change'));
+        } catch (e) { $('imp-resultado').textContent = e.message; }
+      };
+    }
     tr.querySelectorAll('input,select').forEach(el => el.addEventListener('change', atualizarResumoImportacao));
   });
   atualizarResumoImportacao();
@@ -1916,9 +2020,13 @@ function itensSelecionadosImportacao() {
         data: tr.querySelector('.imp-data').value,
         descricao: tr.querySelector('.imp-descricao').value.trim(),
         categoria: tr.querySelector('.imp-categoria').value,
-        membro: tr.querySelector('.imp-membro') ? tr.querySelector('.imp-membro').value : '',
+        membro: tr.querySelector('.imp-membro') ? (membroExato(tr.querySelector('.imp-membro').value) || tr.querySelector('.imp-membro').value.trim()) : '',
         valor: Math.round((Number(tr.querySelector('.imp-valor').value) || 0) * 100) / 100
       };
+      if (item.membro && item.tipo === 'receita') {
+        item.descricao = vincularMembroDescricao(item.descricao, item.membro,
+          tr.querySelector('.imp-membro') ? tr.querySelector('.imp-membro').dataset.anterior || '' : '');
+      }
       item.hash = hashExtrato(item); // recalcula após edição da prévia
       return item;
     })
@@ -1957,10 +2065,7 @@ $('imp-arquivo').onchange = async () => {
     if (!itensImportacao.length) throw new Error('Nenhuma linha de lançamento foi reconhecida neste arquivo. Confira se é o extrato certo.');
     // Sugere membro do dízimo e confere duplicidade contra o já lançado.
     if (!listaMembros.length) { try { const op = await api('lancar-opcoes'); preencherMembros(op.membros || []); } catch (e) {} }
-    itensImportacao.forEach(x => {
-      x.membro = sugerirMembro(x.descricao, listaMembros);
-      if (x.membro && x.tipo === 'receita') x.categoria = 'Dízimo';
-    });
+    itensImportacao = itensImportacao.map(x => classificarEntradaMembro(x, listaMembros));
     let existentes = [];
     try { const d = await api('lancamentos', { limite: 500 }); existentes = (d && d.itens) || []; } catch (e) {}
     itensImportacao = marcarDuplicidades(itensImportacao, existentes);
@@ -1980,6 +2085,10 @@ $('imp-arquivo').onchange = async () => {
 $('imp-confirmar').onclick = async () => {
   const itens = itensSelecionadosImportacao();
   if (!itens.length) { $('imp-resultado').textContent = 'Selecione pelo menos uma linha válida.'; return; }
+  const semMembro = itens.find(x => x.categoria === 'Dízimo' && !x.membro);
+  if (semMembro) { $('imp-resultado').textContent = 'Dízimo sem membro: busque a pessoa na coluna Membro (ou cadastre um novo) em “' + semMembro.descricao + '”.'; return; }
+  const foraDoRol = itens.find(x => x.membro && !membroExato(x.membro));
+  if (foraDoRol) { $('imp-resultado').textContent = '“' + foraDoRol.membro + '” ainda não está no rol. Toque em “＋ Novo membro” na linha para cadastrar na hora.'; return; }
   $('imp-confirmar').disabled = true;
   $('imp-confirmar').textContent = 'Importando…';
   try {
@@ -2283,7 +2392,7 @@ $('saldo-form').onsubmit = async ev => {
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20261224-tesouraria2-14';
+const VERSAO_APP = '20261224-tesouraria2-16';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });
