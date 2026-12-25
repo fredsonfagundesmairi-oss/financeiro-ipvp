@@ -368,3 +368,13 @@ button.atalho-destaque{border:2px solid #c9a24b}
 
 .pdf-grafico{margin:8px 0 16px}.pdf-barra{display:grid;grid-template-columns:150px 330px 110px;gap:8px;align-items:center;margin:4px 0;font-size:.9rem}.pdf-barra svg{max-width:100%}
 @media print{.pdf-barra{grid-template-columns:130px 300px 100px}.folha-relatorio h3{break-after:avoid}.folha-relatorio table{break-inside:auto}}
+
+/* Extrato PNOB: replica a secao financeira do formulario CSM-IPB */
+.pnob-cab{font-size:.92rem;line-height:1.5}.pnob-titulo{background:#d8d8d8;padding:6px 10px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pnob-grade{display:grid;grid-template-columns:1fr 1fr;gap:18px}.pnob-bloco h3{background:#dbe5f1;padding:6px 8px;text-align:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pnob-tab{font-size:.86rem}.pnob-tab th{background:#d8d8d8;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pnob-tab td:nth-child(3),.pnob-tab td:nth-child(4){text-align:right;white-space:nowrap}
+.pnob-secao td{font-weight:800;background:#f2f2f2;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pnob-nota{font-size:.82rem;color:#444}.pnob-final{margin-top:22px}
+@media(max-width:700px){.pnob-grade{grid-template-columns:1fr}}
+@media print{.pnob-grade{grid-template-columns:1fr 1fr;gap:12px}.pnob-tab{font-size:.78rem}}

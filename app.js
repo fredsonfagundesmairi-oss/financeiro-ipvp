@@ -551,7 +551,122 @@ const Puro = (() => {
         ' − Saídas de ' + nomeAtual + ' ' + moedaReal(saidas) +
         ' = Saldo atual ' + moedaReal(saldoAtual) };
   }
+  /* ---------- Extrato anual PNOB (modelo CSM-IPB salvo no app) ----------
+     Replica os itens/formulas do arquivo do Presbiterio: movimento do ano
+     (esquerda) + previsao do proximo exercicio (direita, formulas do modelo).
+     Em 2027, o "Saldo 2026" lancado em janeiro como Outras Receitas vira
+     "Saldo - Ano anterior" (nao entra de novo nas receitas do ano). */
+  const PNOB_RECEITAS = [['Dízimo','Dízimo'],['Oferta','Oferta'],['Ofertas Missionárias',null],
+    ['Ofertas Específicas','Ofertas Específicas'],['Receitas Financeiras',null],
+    ['Empréstimos IPB / JPEF',null],['Parcerias','Parcerias'],['Outras Receitas','Outras Receitas']];
+  const PNOB_DESPESAS = [['Patrimônio','Patrimônio'],['Causas Locais','Causas Locais'],
+    ['Evangelismo Local','Evangelismo Local'],['Missões',null],['Ação Social','Ação Social'],
+    ['Sustento Pastoral','Sustento Pastoral'],['Verba Presbiterial','Verba Presbiterial'],
+    ['Dízimo ao Supremo Concílio',null],['Empréstimos IPB / JPEF',null],['Outras Despesas','Outras Despesas']];
+  function dadosPnob(rel, anoEscolhido) {
+    const meses = (((rel || {}).resumo || {}).meses || []).slice()
+      .sort((a,b) => String(a.mes).localeCompare(String(b.mes)));
+    const anos = [...new Set(meses.map(m => Number(String(m.mes).slice(0,4))).filter(Boolean))];
+    const ano = Number(anoEscolhido) || anos[anos.length-1] || new Date().getFullYear();
+    const doAno = meses.filter(m => String(m.mes).startsWith(ano + '-'));
+    const somaCat = (campo, cat) => arredondar2(doAno.reduce((s,m) => s + (Number((m[campo]||{})[cat]) || 0), 0));
+    let saldoAnterior = arredondar2(meses.filter(m => String(m.mes) < ano + '-01')
+      .reduce((s,m) => s + (Number(m.entradas)||0) - (Number(m.saidas)||0), 0));
+    const receitas = PNOB_RECEITAS.map(([rotulo, cat]) => ({ rotulo, valor: cat ? somaCat('recCat', cat) : 0 }));
+    if (ano === 2027) {
+      const jan = doAno.find(m => m.mes === '2027-01');
+      const abertura = arredondar2(Number(((jan || {}).recCat || {})['Outras Receitas']) || 0);
+      if (abertura > 0 && saldoAnterior === 0) {
+        saldoAnterior = abertura;
+        const outras = receitas.find(r => r.rotulo === 'Outras Receitas');
+        outras.valor = arredondar2(outras.valor - abertura);
+      }
+    }
+    const despesas = PNOB_DESPESAS.map(([rotulo, cat]) => ({ rotulo, valor: cat ? somaCat('desCat', cat) : 0 }));
+    const totalReceita = arredondar2(receitas.reduce((s,r) => s + r.valor, 0));
+    const totalDespesa = arredondar2(despesas.reduce((s,r) => s + r.valor, 0));
+    const grandeTotal = arredondar2(saldoAnterior + totalReceita);
+    const saldoSeguinte = arredondar2(grandeTotal - totalDespesa);
+    const pct = (v, base) => base ? v / base : 0;
+    receitas.forEach(r => { r.percentual = pct(r.valor, totalReceita); });
+    despesas.forEach(d => { d.percentual = d.rotulo === 'Verba Presbiterial'
+      ? pct(d.valor, (receitas[0] || {}).valor) : pct(d.valor, grandeTotal); });
+    /* Previsao: mesmas formulas/valores fixos do modelo oficial. */
+    const rec = Object.fromEntries(receitas.map(r => [r.rotulo, r.valor]));
+    const des = Object.fromEntries(despesas.map(d => [d.rotulo, d.valor]));
+    const prevRecVals = [rec['Dízimo']*1.10, rec['Oferta']*1.10, 2000, rec['Ofertas Específicas']*1.10,
+      3500, rec['Empréstimos IPB / JPEF']*1.10, 27600, 5000];
+    const prevDesVals = [20000, des['Causas Locais']*1.10, 1500, 2000, 2000, 114019.52,
+      des['Verba Presbiterial']*1.10, prevRecVals[0]*0.10, des['Empréstimos IPB / JPEF']*1.10,
+      des['Outras Despesas']*1.10];
+    const prevReceitas = PNOB_RECEITAS.map(([rotulo], i) => ({ rotulo: rotulo + ':', valor: arredondar2(prevRecVals[i]) }));
+    const prevDespesas = PNOB_DESPESAS.map(([rotulo], i) => ({ rotulo: rotulo + ':', valor: arredondar2(prevDesVals[i]) }));
+    const prevTotalReceita = arredondar2(prevReceitas.reduce((s,r) => s + r.valor, 0));
+    const prevTotalDespesa = arredondar2(prevDespesas.reduce((s,r) => s + r.valor, 0));
+    const prevGrande = arredondar2(saldoSeguinte + prevTotalReceita);
+    const prevSaldoSeguinte = arredondar2(prevGrande - prevTotalDespesa);
+    prevReceitas.forEach(r => { r.percentual = pct(r.valor, prevTotalReceita); });
+    prevDespesas.forEach(d => { d.percentual = pct(d.valor, prevGrande); });
+    return { ano, saldoAnterior, receitas, despesas, totalReceita, totalDespesa, grandeTotal, saldoSeguinte,
+      percentualSaldoAnterior: pct(saldoAnterior, totalReceita),
+      previsao: { saldoAnterior: saldoSeguinte, receitas: prevReceitas, despesas: prevDespesas,
+        totalReceita: prevTotalReceita, totalDespesa: prevTotalDespesa, grandeTotal: prevGrande,
+        saldoSeguinte: prevSaldoSeguinte, percentualSaldoAnterior: pct(saldoSeguinte, prevTotalReceita) } };
+  }
+  /* ZIP "store" (sem compressao) + CRC32: reempacota o XLSX do modelo. */
+  const CRC_TABELA = (() => { const t = []; for (let n=0;n<256;n++){let c=n;
+    for(let k=0;k<8;k++) c = c & 1 ? 0xEDB88320 ^ (c>>>1) : c>>>1; t[n]=c>>>0;} return t; })();
+  function crc32(bytes){ let c=0xFFFFFFFF; for (const b of bytes) c=CRC_TABELA[(c^b)&0xFF]^(c>>>8); return (c^0xFFFFFFFF)>>>0; }
+  function zipStore(entradas) {
+    const enc = new TextEncoder(); const partes=[]; const central=[]; let offset=0;
+    for (const [nome, dados] of entradas) {
+      const nomeB = enc.encode(nome); const crc = crc32(dados);
+      const local = new DataView(new ArrayBuffer(30));
+      local.setUint32(0,0x04034b50,true); local.setUint16(4,20,true); local.setUint16(6,0x0800,true);
+      local.setUint32(14,crc,true); local.setUint32(18,dados.length,true); local.setUint32(22,dados.length,true);
+      local.setUint16(26,nomeB.length,true);
+      partes.push(new Uint8Array(local.buffer), nomeB, dados);
+      const cen = new DataView(new ArrayBuffer(46));
+      cen.setUint32(0,0x02014b50,true); cen.setUint16(4,20,true); cen.setUint16(6,20,true);
+      cen.setUint16(8,0x0800,true); cen.setUint32(16,crc,true);
+      cen.setUint32(20,dados.length,true); cen.setUint32(24,dados.length,true);
+      cen.setUint16(28,nomeB.length,true); cen.setUint32(42,offset,true);
+      central.push(new Uint8Array(cen.buffer), nomeB);
+      offset += 30 + nomeB.length + dados.length;
+    }
+    const cenTam = central.reduce((s,p)=>s+p.length,0);
+    const fim = new DataView(new ArrayBuffer(22));
+    fim.setUint32(0,0x06054b50,true); fim.setUint16(8,entradas.size,true); fim.setUint16(10,entradas.size,true);
+    fim.setUint32(12,cenTam,true); fim.setUint32(16,offset,true);
+    const tudo=[...partes,...central,new Uint8Array(fim.buffer)];
+    const out=new Uint8Array(tudo.reduce((s,p)=>s+p.length,0)); let p=0;
+    for(const parte of tudo){ out.set(parte,p); p+=parte.length; }
+    return out;
+  }
+  function patchCelulasXml(xml, valores) {
+    let out = String(xml);
+    for (const [ref, valor] of Object.entries(valores)) {
+      const re = new RegExp('(<c\\s+r="' + ref + '"[^>]*?)(?:/>|>[\\s\\S]*?</c>)');
+      if (!re.test(out)) throw new Error('Celula ' + ref + ' nao encontrada no modelo PNOB.');
+      out = out.replace(re, (m, abertura) =>
+        abertura.replace(/\s+t="[^"]*"/,'') + '><v>' + Number(valor).toFixed(2) + '</v></c>');
+    }
+    return out;
+  }
+  async function gerarXlsxPnob(modeloBytes, dados, inflar) {
+    const entradas = await unzipEntradas(modeloBytes, inflar);
+    const nomeAba = [...entradas.keys()].filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort()[0];
+    if (!nomeAba) throw new Error('Modelo PNOB sem planilha.');
+    const valores = { T3: dados.ano, J45: dados.saldoAnterior };
+    dados.receitas.forEach((r,i) => { valores['J'+(47+i)] = r.valor; });
+    dados.despesas.forEach((d,i) => { valores['J'+(59+i)] = d.valor; });
+    const dec = new TextDecoder('utf-8'), enc = new TextEncoder();
+    entradas.set(nomeAba, enc.encode(patchCelulasXml(dec.decode(entradas.get(nomeAba)), valores)));
+    if (entradas.has('xl/calcChain.xml')) entradas.delete('xl/calcChain.xml');
+    return zipStore(entradas);
+  }
   return { CATEGORIAS, esc, moedaReal, semAcento, parseValorBR, dataParaISO, isoParaBR, contaRapidaMes, nomeMesChave,
+    dadosPnob, crc32, zipStore, patchCelulasXml, gerarXlsxPnob,
     valorPorExtenso, sugerirCategoria, sugerirMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens,
     unzipEntradas, parseSharedStrings, parsePlanilhaXml, lerXlsx,
     decodificarPdfString, decodificarPdfHex, extrairTextoConteudoPdf, extrairTextoPdf,
@@ -563,7 +678,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Puro;
 if (typeof document !== 'undefined') {
 const { CATEGORIAS, esc, moedaReal, semAcento, parseValorBR, dataParaISO, isoParaBR,
   valorPorExtenso, sugerirMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens, lerXlsx, extrairTextoPdf,
-  MESES_HISTORICO, filtrarHistorico, SALDO_ABERTURA_2026, validarSaldoAbertura, contaRapidaMes, nomeMesChave } = Puro;
+  MESES_HISTORICO, filtrarHistorico, SALDO_ABERTURA_2026, validarSaldoAbertura, contaRapidaMes, nomeMesChave,
+  dadosPnob, gerarXlsxPnob } = Puro;
 const $ = id => document.getElementById(id);
 // Acesso salvo: guarda só o token revogável do aparelho, nunca a senha.
 // Nenhum dado financeiro vai para cache/localStorage: só token, URL do
@@ -1934,24 +2050,60 @@ if(btnConselho) btnConselho.onclick=()=>{
     (rr.meses||[]).map(m=>'<tr><td>'+esc(m.mes)+'</td><td>'+moedaReal(m.entradas)+'</td><td>'+moedaReal(m.saidas)+'</td><td>'+moedaReal(m.saldoAcumulado)+'</td></tr>').join('')+'</tbody></table>'+
     '<div class="folha-assinatura"><span></span>Tesouraria IPVP</div>');
 };
-/* Extrato anual Presbitério/PNOB: estrutura pronta; modelo oficial será ajustado ao arquivo que Fredson subir */
+/* Extrato anual Presbitério/PNOB no modelo oficial CSM-IPB salvo no app
+   (modelo-pnob.xlsx): PDF replica a seção financeira do formulário;
+   XLSX preenche o próprio arquivo do modelo, formatação intacta. */
+function anoPnobEscolhido(){
+  const v=$('rel-mes')?$('rel-mes').value:''; const m=String(v).match(/^(\d{4})-/);
+  return m?Number(m[1]):undefined;
+}
 const btnPnob=document.getElementById('rel-pdf-pnob');
 if(btnPnob) btnPnob.onclick=()=>{
-  const rel=dadosRelatorios||{}, rr=rel.resumo||{};
-  const soma=itens=>(itens||[]).reduce((a,x)=>a+(x.total||0),0);
-  const tab=(t,itens)=>'<h3>'+t+'</h3><table><thead><tr><th>Categoria</th><th>Total anual</th></tr></thead><tbody>'+(itens||[]).map(x=>'<tr><td>'+esc(x.categoria)+'</td><td>'+moedaReal(x.total)+'</td></tr>').join('')+
-    '<tr class="folha-total"><td>Total</td><td>'+moedaReal(soma(itens))+'</td></tr></tbody></table>';
-  imprimirFolha('Extrato Anual — Presbitério (PNOB)',
-    '<p><em>Modelo PNOB salvo no aplicativo. Ao receber o arquivo oficial do Presbitério, a formatação será ajustada para imprimir igual ao modelo.</em></p>'+
-    '<table><tbody><tr><td>Total de entradas do ano</td><td>'+moedaReal(soma(rel.receitas))+'</td></tr>'+
-    '<tr><td>Total de saídas do ano</td><td>'+moedaReal(soma(rel.despesas))+'</td></tr>'+
-    '<tr class="folha-total"><td>Saldo</td><td>'+moedaReal(soma(rel.receitas)-soma(rel.despesas))+'</td></tr></tbody></table>'+
-    tab('Receitas por categoria',rel.receitas)+graficoBarrasPdf('Gráfico — Receitas',rel.receitas,'#1b7a4d')+
-    tab('Despesas por categoria',rel.despesas)+graficoBarrasPdf('Gráfico — Despesas',rel.despesas,'#b03a2e')+
-    graficoMesesPdf(rr.meses)+
-    '<h3>Mês a mês</h3><table><thead><tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Acumulado</th></tr></thead><tbody>'+
-    (rr.meses||[]).map(m=>'<tr><td>'+esc(m.mes)+'</td><td>'+moedaReal(m.entradas)+'</td><td>'+moedaReal(m.saidas)+'</td><td>'+moedaReal(m.saldoAcumulado)+'</td></tr>').join('')+'</tbody></table>'+
-    '<div class="folha-assinatura"><span></span>Pastor / Tesouraria — IPVP</div>');
+  const d=dadosPnob(dadosRelatorios||{},anoPnobEscolhido());
+  const pct=v=>(Number(v||0)*100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
+  const linha=(rotulo,valor,percentual,classe)=>'<tr'+(classe?' class="'+classe+'"':'')+'><td>'+esc(rotulo)+'</td><td>R$</td><td>'+moedaReal(valor).replace('R$ ','')+'</td><td>'+pct(percentual)+'</td></tr>';
+  const bloco=(titulo,saldoAnt,pctSaldo,receitas,totalRec,grande,despesas,totalDes,saldoSeg)=>'<div class="pnob-bloco"><h3>'+esc(titulo)+'</h3><table class="pnob-tab"><thead><tr><th>ITENS</th><th></th><th>Valores</th><th>%</th></tr></thead><tbody>'+
+    linha('Saldo - Ano anterior:',saldoAnt,pctSaldo)+
+    '<tr class="pnob-secao"><td colspan="4">RECEITAS:</td></tr>'+
+    receitas.map(r=>linha(r.rotulo,r.valor,r.percentual)).join('')+
+    linha('Total da Receita Anual:',totalRec,totalRec?1:0,'folha-total')+
+    linha('Grande Total:',grande,totalRec?1:0,'folha-total')+
+    '<tr class="pnob-secao"><td colspan="4">DESPESAS:</td></tr>'+
+    despesas.map(x=>linha(x.rotulo,x.valor,x.percentual)).join('')+
+    linha('Total da Despesa Anual:',totalDes,grande?totalDes/grande:0,'folha-total')+
+    linha('Saldo - Ano seguinte:',saldoSeg,grande?saldoSeg/grande:0)+
+    linha('Grande Total:',totalDes+saldoSeg,grande?1:0,'folha-total')+
+    '</tbody></table></div>';
+  const p=d.previsao;
+  imprimirFolha('Informações Cadastrais e Estatísticas — PNOB '+d.ano,
+    '<div class="pnob-cab"><p><strong>ANO:</strong> '+d.ano+' &nbsp; <strong>SÍNODO:</strong> NOROESTE DA BAHIA &nbsp; <strong>PRESBITÉRIO:</strong> PRESBITÉRIO NOROESTE DA BAHIA (PNOB)</p>'+
+    '<p><strong>I - Identificação:</strong> IGREJA PRESBITERIANA EM VÁRZEA DO POÇO · Av. Durval Gama, 17 — Centro, Várzea do Poço-BA · CNPJ 03.507.028/0001-08</p></div>'+
+    '<h3 class="pnob-titulo">IV - Informações Financeiras</h3><div class="pnob-grade">'+
+    bloco('MOVIMENTO FINANCEIRO DO ANO ANTERIOR',d.saldoAnterior,d.percentualSaldoAnterior,d.receitas,d.totalReceita,d.grandeTotal,d.despesas,d.totalDespesa,d.saldoSeguinte)+
+    bloco('PREVISÃO ORÇAMENTÁRIA AO PRÓXIMO EXERCÍCIO',p.saldoAnterior,p.percentualSaldoAnterior,p.receitas,p.totalReceita,p.grandeTotal,p.despesas,p.totalDespesa,p.saldoSeguinte)+
+    '</div><p class="pnob-nota">Preenchido pela Tesouraria IPVP 2.0 a partir dos lançamentos do ano; previsão pelas fórmulas do modelo oficial. Identificação, estrutura e rol de membros constam do arquivo XLSX no modelo do Presbitério.</p>'+
+    '<div class="pnob-final"><p><strong>VI - Informações Finais</strong></p><p>Secretário do Conselho: ADEVALDO MARQUES RIOS</p>'+
+    '<p>Local: ______________________ &nbsp; Data: ____/____/________</p>'+
+    '<div class="folha-assinatura"><span></span>Assinatura do Secretário do Conselho</div>'+
+    '<p class="pnob-nota">CSM-IPB - 2021-v.8.0</p></div>');
+};
+const btnPnobXlsx=document.getElementById('rel-xlsx-pnob');
+if(btnPnobXlsx) btnPnobXlsx.onclick=async()=>{
+  const textoOriginal=btnPnobXlsx.textContent;
+  try{
+    btnPnobXlsx.disabled=true; btnPnobXlsx.textContent='Gerando XLSX no modelo PNOB…';
+    const d=dadosPnob(dadosRelatorios||{},anoPnobEscolhido());
+    const resp=await fetch('modelo-pnob.xlsx');
+    if(!resp.ok) throw new Error('Modelo PNOB não encontrado no aplicativo.');
+    const modelo=new Uint8Array(await resp.arrayBuffer());
+    const bytes=await gerarXlsxPnob(modelo,d);
+    const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    const a=document.createElement('a'); a.href=url; a.download='FINANCEIRO-'+d.ano+'-PNOB-IPVP.xlsx';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),4000);
+    mostrarToast('XLSX PNOB '+d.ano+' gerado no modelo oficial.');
+  }catch(e){ mostrarToast('Não consegui gerar o XLSX PNOB: '+(e.message||e)); }
+  finally{ btnPnobXlsx.disabled=false; btnPnobXlsx.textContent=textoOriginal; }
 };
 
 /* ---------------- Histórico 2026 (relatório; conselho pode ver) ---------------- */
