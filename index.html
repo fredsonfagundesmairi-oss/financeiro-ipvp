@@ -7,11 +7,11 @@
 <meta name="application-name" content="Tesouraria IPVP 2.0">
 <meta name="apple-mobile-web-app-title" content="Tesouraria">
 <title>Tesouraria IPVP 2.0 — Versão 2.0 · 2027</title>
-<link rel="manifest" href="manifest.webmanifest?v=20261224-tesouraria2-23">
-<link rel="apple-touch-icon" href="icone-180.png?v=20261224-tesouraria2-23">
-<link rel="icon" href="icone-192.png?v=20261224-tesouraria2-23">
+<link rel="manifest" href="manifest.webmanifest?v=20261224-tesouraria2-24">
+<link rel="apple-touch-icon" href="icone-180.png?v=20261224-tesouraria2-24">
+<link rel="icon" href="icone-192.png?v=20261224-tesouraria2-24">
 <script>try{var t=localStorage.getItem('tesouraria2-tema');if(t==='escuro')document.documentElement.dataset.tema='escuro';}catch(e){}</script>
-<link rel="stylesheet" href="styles.css?v=20261224-tesouraria2-23">
+<link rel="stylesheet" href="styles.css?v=20261224-tesouraria2-24">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -48,7 +48,7 @@
 </div>
 <main>
   <section id="login" class="cartao">
-    <p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 23</p>
+    <p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 24</p>
     <h1>Tesouraria IPVP 2.0</h1>
     <p class="muted">Use o usuário e a senha definidos na instalação.</p>
     <form id="login-form" method="post" action="#">
@@ -96,10 +96,14 @@
     <div class="cartao conta-mes"><h3>Conta do mês</h3><dl id="conta-mes"></dl>
       <div class="acoes-rapidas">
         <button type="button" class="primario" data-atalho="lancar"><span class="icone icone-inline" aria-hidden="true"><svg><use href="#i-lancar"/></svg></span> Lançar agora</button>
+        <button type="button" class="secundario" data-atalho="mais"><span class="icone icone-inline" aria-hidden="true"><svg><use href="#i-mais"/></svg></span> Mais opções</button>
         <button type="button" class="secundario" data-atalho="importar"><span class="icone icone-inline" aria-hidden="true"><svg><use href="#i-importar"/></svg></span> Importar extrato Sicoob (PDF)</button>
       </div></div>
     <button type="button" class="cartao atalho-destaque" data-abrir-historico="painel"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-historico"/></svg></span><span><strong>Histórico 2026</strong><small>Entradas, saídas e saldo do ano — por categoria e mês a mês</small></span><span aria-hidden="true">›</span></button>
-    <div class="cartao dashboard" id="dashboard"><div class="cabecalho-cartao"><h3>📊 Dashboard — entradas × saídas</h3>
+    <div class="cartao dashboard" id="dashboard"><div class="visao-geral"><h2>Visão Geral</h2><p class="muted">Acompanhamento financeiro.</p>
+      <div class="visao-filtros"><label>Mês <select id="visao-mes"></select></label><label>Ano <select id="visao-ano"></select></label></div>
+      <div class="visao-cards"><div class="visao-card visao-entradas"><small>Entradas</small><strong id="visao-entradas">R$ ••••</strong></div><div class="visao-card visao-saidas"><small>Saídas</small><strong id="visao-saidas">R$ ••••</strong></div><div class="visao-card visao-resultado"><small>Resultado (Saldo)</small><strong id="visao-resultado">R$ ••••</strong></div></div></div>
+      <div class="cabecalho-cartao"><h3>📊 Dashboard — entradas × saídas</h3>
       <label class="dash-mes-especifico">Mês específico <select id="painel-filtro"><option value="">Ano todo</option></select></label></div>
       <div class="dash-chips" role="group" aria-label="Período do dashboard">
         <button type="button" data-dash-periodo="mes">Este mês</button>
@@ -114,9 +118,9 @@
       </div>
       <p class="dash-rotulo muted" id="dash-rotulo" role="status"></p>
       <div class="dash-kpis">
-        <div class="dash-kpi kpi-rec"><small>Total de entradas</small><strong id="painel-total-entradas" class="valor-rec">R$ ••••</strong><small class="muted" id="painel-periodo-entradas">ano todo</small><span class="dash-var" id="dash-var-entradas"></span></div>
-        <div class="dash-kpi kpi-des"><small>Total de saídas</small><strong id="painel-total-saidas" class="valor-des">R$ ••••</strong><small class="muted" id="painel-periodo-saidas">ano todo</small><span class="dash-var" id="dash-var-saidas"></span></div>
-        <div class="dash-kpi kpi-saldo"><small>Saldo do período</small><strong id="dash-saldo-periodo">R$ ••••</strong><small class="muted">entradas − saídas</small><span class="dash-var" id="dash-var-saldo"></span></div>
+        <div class="dash-kpi kpi-rec"><small>Entradas</small><strong id="painel-total-entradas" class="valor-rec">R$ ••••</strong><small class="muted" id="painel-periodo-entradas">ano todo</small><span class="dash-var" id="dash-var-entradas"></span></div>
+        <div class="dash-kpi kpi-des"><small>Saídas</small><strong id="painel-total-saidas" class="valor-des">R$ ••••</strong><small class="muted" id="painel-periodo-saidas">ano todo</small><span class="dash-var" id="dash-var-saidas"></span></div>
+        <div class="dash-kpi kpi-saldo"><small>Resultado (Saldo)</small><strong id="dash-saldo-periodo">R$ ••••</strong><small class="muted">entradas − saídas</small><span class="dash-var" id="dash-var-saldo"></span></div>
         <div class="dash-kpi kpi-media"><small>Média mensal de entradas</small><strong id="dash-media-entradas">R$ ••••</strong><small class="muted" id="dash-media-nota">por mês no período</small><span class="dash-var"></span></div>
       </div>
       <p id="painel-conta-rapida" class="conta-rapida"></p>
@@ -156,9 +160,48 @@
     </div>
   </section>
 
+  <section id="receitas" hidden>
+    <div class="cartao"><div class="cabecalho-cartao"><h2>Receitas</h2><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
+      <h3>Lançar Receita</h3>
+      <form id="receita-form"><div class="form-grade">
+        <label>Data <input id="receita-data" type="date" required></label>
+        <label>Categoria <select id="receita-categoria" required></select></label>
+        <label>Contribuinte <select id="receita-contribuinte"><option value="">Selecione…</option></select></label>
+        <label>Valor (R$) <input id="receita-valor" type="number" inputmode="decimal" min="0.01" step="0.01" required placeholder="0,00"></label>
+        <label class="largo">Descrição (opcional) <input id="receita-descricao" maxlength="200" placeholder="Ex.: oferta do culto, Pix identificado…"></label>
+      </div><div class="acoes"><button id="receita-cancelar" class="secundario" type="button">Cancelar</button><button class="primario salvar-grande" type="submit">Salvar Receita</button></div>
+      <p id="receita-resultado" role="status"></p></form>
+    </div>
+    <div class="cartao"><h3>Histórico de Receitas</h3>
+      <div class="hist-mes-filtros"><label>Mês <select id="receita-hist-mes"></select></label><label>Ano <select id="receita-hist-ano"></select></label></div>
+      <div class="resumo-3"><div><small>Saldo Anterior</small><strong id="receita-saldo-anterior">R$ ••••</strong></div><div><small>Entradas Mês (Filtro)</small><strong id="receita-entradas-filtro">R$ ••••</strong></div><div><small>Saldo Atualizado</small><strong id="receita-saldo-atualizado">R$ ••••</strong></div></div>
+      <p id="receita-hist-status" class="muted" role="status"></p><div id="receita-historico" class="tabela-wrap"></div>
+    </div>
+  </section>
+
+  <section id="despesas" hidden>
+    <div class="cartao"><div class="cabecalho-cartao"><h2>Despesas</h2><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
+      <h3>Lançar Despesa</h3>
+      <form id="despesa-form"><div class="form-grade">
+        <label class="largo">Vincular a despesa fixa / compromisso (opcional) <select id="despesa-compromisso"><option value="">Nenhum (Despesa Avulsa / Regular)</option></select></label>
+        <label>Data <input id="despesa-data" type="date" required></label>
+        <label>Categoria <select id="despesa-categoria" required></select></label>
+        <label class="largo">Descrição <input id="despesa-descricao" maxlength="200" required placeholder="Ex.: energia elétrica, material, ajuda…"></label>
+        <label>Valor (R$) <input id="despesa-valor" type="number" inputmode="decimal" min="0.01" step="0.01" required placeholder="0,00"></label>
+        <label>Comprovante (Opcional) <input id="despesa-comprovante" type="file" accept="image/*,application/pdf"></label>
+      </div><div class="acoes"><button id="despesa-cancelar" class="secundario" type="button">Cancelar</button><button class="primario salvar-grande" type="submit">Salvar Despesa</button></div>
+      <p id="despesa-resultado" role="status"></p></form>
+    </div>
+    <div class="cartao"><h3>Histórico de Despesas</h3>
+      <div class="hist-mes-filtros"><label>Mês <select id="despesa-hist-mes"></select></label><label>Ano <select id="despesa-hist-ano"></select></label></div>
+      <div class="resumo-3"><div><small>Saldo Anterior</small><strong id="despesa-saldo-anterior">R$ ••••</strong></div><div><small>Saídas Mês (Filtro)</small><strong id="despesa-saidas-filtro">R$ ••••</strong></div><div><small>Saldo Atualizado</small><strong id="despesa-saldo-atualizado">R$ ••••</strong></div></div>
+      <p id="despesa-hist-status" class="muted" role="status"></p><div id="despesa-historico" class="tabela-wrap"></div>
+    </div>
+  </section>
+
   <section id="relatorios" hidden>
     <button type="button" class="cartao atalho-destaque" data-abrir-historico="relatorios"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-historico"/></svg></span><span><strong>Histórico 2026</strong><small>Entradas, saídas e saldo do ano — por categoria e mês a mês</small></span><span aria-hidden="true">›</span></button>
-    <div class="cartao"><div class="cabecalho-cartao"><h2>Relatórios</h2><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
+    <div class="cartao"><div class="cabecalho-cartao"><h2>Relatórios</h2><button id="sair-relatorios" class="secundario pequeno" type="button" hidden>Sair</button><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
       <div class="rel-rapidos" aria-label="Relatórios rápidos">
         <h3>Qual relatório você quer?</h3>
         <p class="muted">Toque num botão: o relatório já aparece filtrado abaixo, pronto para imprimir ou enviar por e-mail no fim da tela.</p>
@@ -215,7 +258,26 @@
       <div class="grafico" id="rel-grafico-meses"></div>
       <div class="grafico" id="rel-grafico-categorias"></div>
       <div id="rel-conta-rapida" class="conta-rapida" role="status"></div>
-      <div id="rel-resumo"></div><div id="rel-conteudo"></div><p id="rel-cache-info" class="muted"></p><button id="sincronizar-ano-rel" class="secundario" type="button"><span class="icone icone-inline" aria-hidden="true"><svg><use href="#i-sincronizar"/></svg></span> Sincronizar ano todo</button><div class="rel-saida" id="rel-saida"><h3>Imprimir ou enviar este relatório</h3><p id="rel-objetivo-resumo" class="muted" role="status"></p><label id="rel-formato-pnob-campo" hidden>Formato do PNOB <select id="rel-formato-pnob"><option value="pdf" selected>PDF</option><option value="xlsx">XLSX no modelo oficial</option></select></label><div class="rel-saida-acoes"><button id="rel-pdf" class="primario" type="button">Imprimir / salvar PDF</button><button id="rel-email-pdf" class="secundario" type="button">✉ Enviar por e-mail</button></div><label class="email-destino">E-mail de destino <input id="rel-email-destino" type="email" inputmode="email" autocomplete="email" value="fredsonfagundesmairi@gmail.com"></label><p class="muted email-nota">Já vem o e-mail do Pr. Fredson; apague e digite outro se quiser. O aplicativo confirma o destino antes de enviar.</p></div>
+      <div id="rel-resumo"></div><div id="rel-conteudo"></div><p id="rel-cache-info" class="muted"></p><button id="sincronizar-ano-rel" class="secundario" type="button"><span class="icone icone-inline" aria-hidden="true"><svg><use href="#i-sincronizar"/></svg></span> Sincronizar ano todo</button><div class="rel-area" id="presbiterio-area"><h3>Presbitério / Área de Relatórios</h3>
+        <div id="presb-busca-card"><h4>Busca Detalhada de Entradas</h4><div class="form-grade">
+          <label>Data Inicial <input id="presb-data-inicial" type="date"></label>
+          <label>Data Final <input id="presb-data-final" type="date"></label>
+          <label>Categoria <select id="presb-categoria"><option value="">Todas as categorias</option><option>Dízimo</option><option>Oferta</option><option>Ofertas Específicas</option><option>Parcerias</option><option>Outras Receitas</option></select></label>
+          <label>Contribuinte <input id="presb-contribuinte" type="search" list="presb-membros-lista" autocomplete="off" placeholder="Buscar contribuinte…"><datalist id="presb-membros-lista" data-membros></datalist></label>
+        </div><button id="presb-filtrar" class="primario" type="button">Filtrar</button><div id="presb-resultado" class="tabela-wrap"></div></div>
+        <h4>Prestação de Contas PNOB</h4><div class="form-grade">
+          <label>Mês <select id="pnob-mes"><option value="">Todo o Ano</option></select></label>
+          <label>Ano <select id="pnob-ano"></select></label>
+        </div><button id="pnob-imprimir" class="primario" type="button">Imprimir PNOB</button>
+        <div id="pnob-previa" class="tabela-wrap"></div>
+      </div>
+      <div class="rel-area" id="conselho-fiscal-area"><h3>RELATÓRIO - CONSELHO FISCAL</h3><div class="form-grade">
+          <label>Até o Mês <select id="conselho-ate-mes"></select></label>
+          <label>Ano <select id="conselho-ano"></select></label>
+        </div><div class="acoes rel-area-acoes"><button id="conselho-imprimir" class="primario" type="button">Imprimir Relatório do Conselho Fiscal</button><button id="conselho-imprimir-oficial" class="secundario" type="button">Imprimir Relatório Oficial (2 Páginas)</button></div>
+        <div id="conselho-previa" class="tabela-wrap"></div>
+      </div>
+      <div class="rel-saida" id="rel-saida"><h3>Imprimir ou enviar este relatório</h3><p id="rel-objetivo-resumo" class="muted" role="status"></p><label id="rel-formato-pnob-campo" hidden>Formato do PNOB <select id="rel-formato-pnob"><option value="pdf" selected>PDF</option><option value="xlsx">XLSX no modelo oficial</option></select></label><div class="rel-saida-acoes"><button id="rel-pdf" class="primario" type="button">Imprimir / salvar PDF</button><button id="rel-email-pdf" class="secundario" type="button">✉ Enviar por e-mail</button></div><label class="email-destino">E-mail de destino <input id="rel-email-destino" type="email" inputmode="email" autocomplete="email" value="fredsonfagundesmairi@gmail.com"></label><p class="muted email-nota">Já vem o e-mail do Pr. Fredson; apague e digite outro se quiser. O aplicativo confirma o destino antes de enviar.</p></div>
     </div>
   </section>
 
@@ -270,32 +332,35 @@
   <section id="recibos" hidden>
     <div class="cartao">
       <div class="cabecalho-cartao"><button type="button" class="voltar" data-voltar-mais>‹ Mais</button><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
-      <h2>Recibos</h2>
+      <h2>Emissão de Recibos</h2>
       <button id="recibo-novo" class="primario" type="button">＋ Novo recibo</button>
       <p id="rec-status" class="muted" role="status"></p>
       <ul id="rec-lista" class="lista lista-acoes"></ul>
     </div>
     <div id="recibo-editor" class="cartao confirmacao" hidden>
-      <h3 id="recibo-editor-titulo">Novo recibo</h3>
+      <h3 id="recibo-editor-titulo">Dados do Recibo</h3>
       <form id="recibo-form">
         <div class="form-grade">
           <label>Data <input id="rec-data" type="date" required></label>
-          <label>Beneficiário <input id="rec-beneficiario" maxlength="160" required placeholder="Quem recebe"></label>
-          <label class="largo">Detalhe <input id="rec-detalhe" maxlength="240" placeholder="Ex.: Pagamento de serviços, reembolso…"></label>
+          <label>Pago à (Nome/Empresa) <input id="rec-beneficiario" maxlength="160" required placeholder="Quem recebe"></label>
+          <label>Endereço / Documento <input id="rec-endereco-documento" maxlength="240" placeholder="Endereço, CPF ou CNPJ"></label>
+          <label class="largo">Referente / detalhe (opcional) <input id="rec-detalhe" maxlength="240" placeholder="Ex.: Pagamento de serviços, reembolso…"></label>
         </div>
-        <h4>Itens</h4>
+        <h4>Itens do Recibo</h4>
         <div id="rec-itens"></div>
-        <button id="rec-item-adicionar" class="secundario" type="button">＋ Adicionar item</button>
+        <button id="rec-item-adicionar" class="secundario" type="button">+ Adicionar Item</button>
         <div class="form-grade">
           <label>Desconto (R$) <input id="rec-desconto" type="number" inputmode="decimal" min="0" step="0.01" value="0"></label>
           <label>Total <input id="rec-total" disabled value="R$ 0,00"></label>
         </div>
         <div class="acoes">
           <button id="rec-cancelar" class="secundario" type="button">Cancelar</button>
-          <button class="primario" type="submit">Salvar recibo</button>
+          <button class="primario" type="submit">Salvar</button>
+          <button id="rec-imprimir-form" class="secundario" type="button">Imprimir</button>
         </div>
         <p id="rec-resultado" role="status"></p>
       </form>
+      <h4>Prévia do recibo</h4><div id="rec-previa"></div>
     </div>
     <div id="recibo-visualizacao" class="cartao" hidden>
       <h3>Recibo</h3>
@@ -325,28 +390,26 @@
   <section id="compromissos" hidden>
     <div class="cartao">
       <div class="cabecalho-cartao"><button type="button" class="voltar" data-voltar-mais>‹ Mais</button><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
-      <h2>Compromissos</h2>
-      <button id="comp-novo" class="primario" type="button">＋ Novo compromisso</button>
+      <h2>Compromissos e Parcelamentos</h2><p class="muted">Despesas fixas, dívidas ativas e base para o cálculo da côngrua.</p>
+      <div class="acoes"><button id="comp-novo" class="primario" type="button">＋ Novo compromisso</button><button id="comp-imprimir" class="secundario" type="button">Imprimir Tabela</button></div>
       <p id="comp-status" class="muted" role="status"></p>
-      <ul id="comp-lista" class="lista lista-acoes"></ul>
+      <div id="comp-lista" class="tabela-wrap"></div>
     </div>
     <div id="comp-editor" class="cartao confirmacao" hidden>
-      <h3 id="comp-editor-titulo">Novo compromisso</h3>
+      <h3 id="comp-editor-titulo">Cadastrar / Alterar Compromisso</h3>
       <form id="comp-form">
         <div class="form-grade">
-          <label class="largo">Nome / descrição <input id="comp-nome" maxlength="180" required></label>
-          <label>Categoria <select id="comp-categoria"></select></label>
-          <label>Tipo <input id="comp-tipo" list="comp-tipos" maxlength="60" placeholder="Mensal, parcelado…">
-            <datalist id="comp-tipos"><option value="Mensal"></option><option value="Parcelado"></option><option value="Anual"></option><option value="Único"></option></datalist>
-          </label>
-          <label>Parcelas <input id="comp-parcelas" type="number" min="1" step="1" value="1"></label>
-          <label>Valor da parcela / base (R$) <input id="comp-valor" type="number" inputmode="decimal" min="0" step="0.01" required></label>
-          <label class="salvar-acesso"><input id="comp-ativo" type="checkbox" checked> <span>Ativo</span></label>
-          <label class="largo">Observação <textarea id="comp-obs" rows="2" maxlength="400"></textarea></label>
+          <label class="largo">Nome / Descrição do Compromisso <input id="comp-nome" maxlength="180" required></label>
+          <label>Categoria Contábil <select id="comp-categoria"></select></label>
+          <label>Tipo <select id="comp-tipo"><option value="Fixa">Fixa</option><option value="Parcelada">Parcelada</option><option value="Anual">Anual</option><option value="Único">Único</option></select></label>
+          <label>Total de Parcelas (Se parcelada) <input id="comp-parcelas" type="number" min="1" step="1" value="1"></label>
+          <label>Valor da Parcela / Base Mensal (R$) <input id="comp-valor" type="number" inputmode="decimal" min="0" step="0.01" required></label>
+          <label>Situação / Status <select id="comp-situacao"><option value="ativo" selected>Ativo</option><option value="inativo">Inativo</option></select></label>
+          <label class="largo">Observações <textarea id="comp-obs" rows="2" maxlength="400"></textarea></label>
         </div>
         <div class="acoes">
           <button id="comp-cancelar" class="secundario" type="button">Cancelar</button>
-          <button class="primario" type="submit">Salvar compromisso</button>
+          <button class="primario" type="submit">Salvar Compromisso</button>
         </div>
         <p id="comp-resultado" role="status"></p>
       </form>
@@ -451,7 +514,7 @@
   <section id="mais" hidden>
     <div class="cartao"><div class="cabecalho-cartao"><h2>Mais</h2><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
       <p id="mais-quem" class="muted"></p>
-      <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 23</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
+      <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 24</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
       <button type="button" class="atalho-destaque atalho-mais" data-abrir-historico="mais"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-historico"/></svg></span><span><strong>Histórico 2026</strong><small>Entradas, saídas e saldo do ano — por categoria e mês a mês</small></span><span aria-hidden="true">›</span></button>
       <button type="button" id="mais-saldo-abertura" class="atalho-destaque atalho-mais" data-atalho="saldo-abertura" hidden><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-saldo"/></svg></span><span><strong>Saldo 2026 — abertura de 2027</strong><small>Só pastor · preparado para a virada do ano (01/01/2027)</small></span><span aria-hidden="true">›</span></button>
       <div id="mais-atalhos" class="atalhos">
@@ -493,13 +556,12 @@
 <div id="recibo-impressao" aria-hidden="true"></div><div id="relatorio-impressao" aria-hidden="true"></div><div id="toast" class="toast" role="status" hidden></div>
 
 <nav class="barra" aria-label="Acesso rápido">
-  <button data-tela="painel" id="nav-painel" class="ativo"><span class="icone" aria-hidden="true"><svg><use href="#i-painel"/></svg></span>Painel</button>
-  <button data-tela="lancar" id="nav-lancar"><span class="icone" aria-hidden="true"><svg><use href="#i-lancar"/></svg></span>Lançar</button>
-  <button data-tela="receitas" id="nav-receitas"><span class="icone" aria-hidden="true"><svg><use href="#i-receitas"/></svg></span>Receitas</button>
+  <button data-tela="painel" id="nav-painel" class="ativo"><span class="icone" aria-hidden="true"><svg><use href="#i-painel"/></svg></span>Início</button>
   <button data-tela="despesas" id="nav-despesas"><span class="icone" aria-hidden="true"><svg><use href="#i-despesas"/></svg></span>Despesas</button>
+  <button data-tela="receitas" id="nav-receitas"><span class="icone" aria-hidden="true"><svg><use href="#i-receitas"/></svg></span>Receitas</button>
+  <button data-tela="recibos" id="nav-recibos"><span class="icone" aria-hidden="true"><svg><use href="#i-recibos"/></svg></span>Recibos</button>
   <button data-tela="relatorios" id="nav-relatorios"><span class="icone" aria-hidden="true"><svg><use href="#i-relatorios"/></svg></span>Relatórios</button>
-  <button data-tela="mais"><span class="icone" aria-hidden="true"><svg><use href="#i-mais"/></svg></span>Mais</button>
 </nav>
-<script src="app.js?v=20261224-tesouraria2-23"></script>
+<script src="app.js?v=20261224-tesouraria2-24"></script>
 </body>
 </html>

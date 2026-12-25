@@ -685,3 +685,25 @@ span.barra-des{background:linear-gradient(90deg,#ff8a5c,#e63b2e)}
 .rel-saida .email-destino{margin:14px 0 8px}
 .rel-saida .email-nota{margin:0}
 @media(max-width:520px){.rel-saida-acoes{grid-template-columns:1fr}}
+
+/* FIN24: organização/campos do sistema antigo + melhorias novas */
+.visao-geral{margin-bottom:16px}.visao-geral h2{margin:0}.visao-geral p{margin:2px 0 12px}
+.visao-filtros,.hist-mes-filtros{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.visao-cards,.resumo-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}
+.visao-card,.resumo-3>div{padding:16px;border-radius:18px;border:1px solid rgba(14,77,100,.16);background:rgba(14,77,100,.05)}
+:root[data-tema=escuro] .visao-card,:root[data-tema=escuro] .resumo-3>div{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.14)}
+.visao-card small,.resumo-3 small{display:block;font-weight:700;opacity:.78}
+.visao-card strong,.resumo-3 strong{display:block;margin-top:6px;font-size:clamp(18px,3.4vw,28px);white-space:nowrap}
+.visao-entradas{border-top:5px solid #00b894}.visao-saidas{border-top:5px solid #e63b2e}.visao-resultado{border-top:5px solid #4361ee}
+.salvar-grande{min-height:58px;font-size:18px}
+.rel-area{margin-top:22px;padding:18px;border-radius:20px;border:1px solid rgba(14,77,100,.22);background:rgba(14,77,100,.04)}
+:root[data-tema=escuro] .rel-area{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.16)}
+.rel-area h3{margin-top:0}.rel-area table{min-width:420px}
+.rel-area-acoes{flex-wrap:wrap}.rel-area-acoes button{flex:1 1 240px;min-height:54px}
+.rec-item{grid-template-columns:1fr}
+@media(min-width:640px){.rec-item{grid-template-columns:2fr .55fr .8fr .8fr auto;align-items:end}.rec-item .rec-item-remover{margin-bottom:16px}}
+@media(max-width:560px){.visao-cards,.resumo-3{grid-template-columns:1fr}.visao-card strong,.resumo-3 strong{white-space:normal;overflow-wrap:anywhere}}
+.quebra-pagina{break-before:page;page-break-before:always}
+/* FIN24 barra: Início · Despesas · Receitas · Recibos · Relatórios */
+.barra{grid-template-columns:repeat(5,minmax(0,1fr))!important}
+.barra.barra-conselho{grid-template-columns:minmax(0,1fr)!important;width:min(220px,calc(100% - 16px))!important}
