@@ -101,6 +101,7 @@ function doPost(e) {
       case 'relatorios':   return json_({ ok: true, dados: relatorios_() });
       case 'sincronizar-ano': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: sincronizarAno_(sessao) });
       case 'historico-2026': return json_({ ok: true, dados: historico2026_() });
+      case 'relatorio-email': return json_({ ok: true, dados: relatorioEmail_(sessao, req) });
       // Saldo de abertura: SOMENTE pastor (prévia e confirmação).
       case 'saldo-abertura-2026': exigir_(sessao, ['pastor']); return json_({ ok: true, dados: saldoAbertura2026_(sessao, req) });
       // Todo o resto: tesoureira e pastor (servidor barra o conselho).
@@ -1362,6 +1363,91 @@ function extratoImportar_(sessao, lote) {
     aplicarDeltasCache_(deltasExtrato);
     return { dados: { idLote: idLote, inseridos: inseridos, ignorados: ignorados, detalhes: detalhes },
       detalhes: 'Lote ' + idLote + ' · inseridos ' + inseridos + ' · ignorados ' + ignorados };
+  });
+}
+
+
+// ---------- Enviar relatório por e-mail (anexo PDF/XLSX) ----------
+// O aplicativo manda a mesma folha HTML da impressão (PDF gerado aqui) ou
+// o XLSX PNOB em base64. Conselho só envia relatórios agregados
+// (relatório/conselho/PNOB), nunca extratos com lançamentos individuais.
+// AUTORIZAÇÃO: na primeira reimplantação com este código, o Google pede
+// autorização de envio de e-mail (MailApp) — rode autorizarEnvioEmail()
+// uma vez no editor e aceite. Depois disso o envio é automático.
+var EMAIL_PASTOR = 'fredsonfagundesmairi@gmail.com';
+var RELATORIO_EMAIL_TIPOS_CONSELHO = ['relatorio', 'conselho', 'pnob-pdf', 'pnob-xlsx'];
+var RELATORIO_EMAIL_MAX_HTML = 2 * 1024 * 1024;
+var RELATORIO_EMAIL_MAX_ANEXO = 10 * 1024 * 1024;
+function autorizarEnvioEmail() {
+  var restante = MailApp.getRemainingDailyQuota();
+  Logger.log('Envio de e-mail autorizado. Cota restante hoje: ' + restante);
+  return restante;
+}
+function limparHtmlRelatorio_(html) {
+  return String(html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<iframe[\s\S]*?<\/iframe>/gi, '')
+    .replace(/<link[^>]*>/gi, '')
+    .replace(/\son\w+\s*=\s*"[^"]*"/gi, '')
+    .replace(/\son\w+\s*=\s*'[^']*'/gi, '')
+    .replace(/javascript:/gi, '');
+}
+function htmlDocumentoRelatorio_(titulo, folhaHtml) {
+  var css = 'body{font-family:Arial,Helvetica,sans-serif;color:#16232e;margin:28px}' +
+    'h2{color:#123a5c}h3{color:#123a5c;margin:18px 0 6px}' +
+    'table{border-collapse:collapse;width:100%;margin:6px 0 14px}' +
+    'th,td{border:1px solid #c9d6e2;padding:6px 8px;text-align:left;font-size:12px}' +
+    'th{background:#123a5c;color:#fff}.folha-total td{font-weight:bold;background:#e8f0f7}' +
+    '.folha-cabecalho{background:#123a5c;color:#fff;border-radius:10px;padding:14px 16px}' +
+    '.folha-cabecalho small{display:block;opacity:.85}' +
+    '.folha-assinatura{margin-top:44px}.folha-assinatura span{display:block;border-top:1px solid #16232e;width:280px;margin-bottom:6px}' +
+    '.pdf-barra{margin:4px 0;font-size:12px}.pdf-barra span{display:inline-block;width:170px}' +
+    '.pnob-grade{width:100%}.pnob-bloco{margin-bottom:18px}.pnob-secao td{background:#dbe5f1;font-weight:bold}' +
+    '.pnob-nota{font-size:11px;color:#445}';
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' +
+    String(titulo || 'Relatório').replace(/</g, '') + '</title><style>' + css +
+    '</style></head><body>' + limparHtmlRelatorio_(folhaHtml) + '</body></html>';
+}
+function relatorioEmail_(sessao, req) {
+  var destino = String(req.destino || EMAIL_PASTOR).trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(destino)) throw new Error('Confira o e-mail de destino: parece incompleto.');
+  var titulo = String(req.titulo || 'Relatório da Tesouraria').slice(0, 160);
+  var tipo = String(req.tipoRelatorio || 'relatorio');
+  if (sessao.papel === 'conselho' && RELATORIO_EMAIL_TIPOS_CONSELHO.indexOf(tipo) < 0) {
+    throw new Error('Este acesso é somente para relatórios agregados; extrato com lançamentos individuais não pode ser enviado pelo Conselho.');
+  }
+  var nomeArquivo = String(req.nomeArquivo || 'relatorio.pdf').replace(/[\\/:*?"<>|]/g, '-').slice(0, 120);
+  var anexo;
+  if (req.anexoBase64) {
+    var bytes;
+    try { bytes = Utilities.base64Decode(String(req.anexoBase64)); }
+    catch (e) { throw new Error('Anexo inválido. Gere o relatório de novo e tente outra vez.'); }
+    if (!bytes.length || bytes.length > RELATORIO_EMAIL_MAX_ANEXO) throw new Error('Anexo vazio ou maior que 10 MB.');
+    var mime = String(req.mime || 'application/octet-stream');
+    if (mime !== 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' && mime !== 'application/pdf') {
+      throw new Error('Tipo de anexo não permitido.');
+    }
+    anexo = Utilities.newBlob(bytes, mime, nomeArquivo);
+  } else {
+    var html = String(req.html || '');
+    if (!html || html.length > RELATORIO_EMAIL_MAX_HTML) throw new Error('Relatório vazio ou grande demais para enviar.');
+    if (!/\.pdf$/i.test(nomeArquivo)) nomeArquivo += '.pdf';
+    anexo = Utilities.newBlob(htmlDocumentoRelatorio_(titulo, html), 'text/html', nomeArquivo)
+      .getAs('application/pdf').setName(nomeArquivo);
+  }
+  return escrita_(sessao, 'Relatório enviado por e-mail', function () {
+    MailApp.sendEmail({
+      to: destino,
+      subject: '[Tesouraria IPVP 2.0] ' + titulo,
+      body: 'Segue em anexo: ' + titulo + '\n\nEnviado por ' + sessao.nome +
+        ' pela Tesouraria IPVP 2.0 (Igreja Presbiteriana em Várzea do Poço) em ' +
+        Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm') + '.',
+      name: 'Tesouraria IPVP 2.0',
+      replyTo: EMAIL_PASTOR,
+      attachments: [anexo]
+    });
+    return { dados: { enviado: true, destino: destino, nomeArquivo: nomeArquivo },
+      detalhes: titulo + ' → ' + destino + ' (' + nomeArquivo + ')' };
   });
 }
 
