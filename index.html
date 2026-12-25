@@ -7,11 +7,11 @@
 <meta name="application-name" content="Tesouraria IPVP 2.0">
 <meta name="apple-mobile-web-app-title" content="Tesouraria">
 <title>Tesouraria IPVP 2.0 — Versão 2.0 · 2027</title>
-<link rel="manifest" href="manifest.webmanifest?v=20261224-tesouraria2-7">
-<link rel="apple-touch-icon" href="icone-180.png?v=20261224-tesouraria2-7">
-<link rel="icon" href="icone-192.png?v=20261224-tesouraria2-7">
+<link rel="manifest" href="manifest.webmanifest?v=20261224-tesouraria2-8">
+<link rel="apple-touch-icon" href="icone-180.png?v=20261224-tesouraria2-8">
+<link rel="icon" href="icone-192.png?v=20261224-tesouraria2-8">
 <script>try{var t=localStorage.getItem('tesouraria2-tema');if(t==='escuro')document.documentElement.dataset.tema='escuro';}catch(e){}</script>
-<link rel="stylesheet" href="styles.css?v=20261224-tesouraria2-7">
+<link rel="stylesheet" href="styles.css?v=20261224-tesouraria2-8">
 </head>
 <body>
 <header class="topo">
@@ -70,6 +70,11 @@
       <div class="cartao"><small>Receitas no mês</small><strong id="rec-mes">R$ ••••</strong></div>
       <div class="cartao"><small>Despesas no mês</small><strong id="des-mes">R$ ••••</strong></div>
     </div>
+    <div class="cartao conta-mes"><h3>Conta do mês</h3><dl id="conta-mes"></dl>
+      <div class="acoes-rapidas">
+        <button type="button" class="primario" data-atalho="lancar">＋ Lançar agora</button>
+        <button type="button" class="secundario" data-atalho="importar">⇪ Importar extrato Sicoob (PDF)</button>
+      </div></div>
     <button type="button" class="cartao atalho-destaque" data-abrir-historico="painel"><span aria-hidden="true">▦</span><span><strong>Histórico 2026</strong><small>Entradas, saídas e saldo do ano — por categoria e mês a mês</small></span><span aria-hidden="true">›</span></button>
     <div class="cartao grafico-cartao"><h3>Receitas × despesas — últimos 12 meses</h3><div id="painel-grafico-meses" class="grafico"></div></div>
     <div class="cartao grafico-cartao"><h3>Por categoria</h3><div id="painel-grafico-categorias" class="grafico"></div></div>
@@ -79,35 +84,25 @@
   <section id="lancar" hidden>
     <div class="cartao">
       <h2>Lançar</h2>
-      <p id="lancar-aviso" class="aviso-inline">Escrita desativada nesta fase de teste. Nada será gravado na planilha verdadeira até o Pr. Fredson autorizar.</p>
-      <form id="lancar-form">
-        <div class="segmento" role="group" aria-label="Tipo de lançamento">
-          <button type="button" data-tipo="receita" class="ativo">Receita</button>
-          <button type="button" data-tipo="despesa">Despesa</button>
-        </div>
-        <div class="form-grade">
-          <label>Data <input id="lan-data" type="date" required></label>
-          <label>Valor (R$) <input id="lan-valor" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0,00" required></label>
-          <label>Categoria <select id="lan-categoria" required></select></label>
-          <label id="lan-membro-campo" hidden>Membro (dízimo) <select id="lan-membro"><option value="">Selecione o membro</option></select></label>
-          <label class="largo">Descrição <input id="lan-descricao" maxlength="160" placeholder="Ex.: Dízimo, oferta do culto, energia elétrica" required></label>
-          <label class="largo">Comprovante (foto ou PDF, opcional)
-            <input id="lan-comprovante" type="file" accept="image/*,application/pdf">
-            <small class="muted" id="lan-comprovante-nome">Nenhum arquivo escolhido. O envio acontece ao confirmar.</small>
-          </label>
-        </div>
-        <button class="primario" type="submit">Revisar lançamento</button>
-        <p id="lan-erro" class="erro" role="alert"></p>
-      </form>
-    </div>
-    <div id="lan-confirmacao" class="cartao confirmacao" hidden>
-      <h3>Confira antes de gravar</h3>
-      <dl id="lan-resumo"></dl>
-      <div class="acoes">
-        <button id="lan-voltar" class="secundario" type="button">Voltar e corrigir</button>
-        <button id="lan-confirmar" class="primario" type="button">Confirmar lançamento</button>
+      <p class="muted">Preencha e toque em <strong>Salvar</strong>: grava na hora, sem tela de confirmação. Errou? Corrija ou exclua na lista logo abaixo.</p>
+      <p id="lancar-aviso" class="aviso-inline">Escrita desativada nesta fase de teste.</p>
+      <div class="segmento" role="group" aria-label="Tipo das linhas">
+        <button type="button" data-tipo-lote="receita" class="ativo">Entradas (dízimos e ofertas)</button>
+        <button type="button" data-tipo-lote="despesa">Saídas</button>
       </div>
-      <p id="lan-resultado" role="status"></p>
+      <label>Data de todas as linhas <input id="lan-data-geral" type="date"></label>
+      <div id="lan-linhas"></div>
+      <div class="acoes-lancar">
+        <button id="lan-adicionar" class="secundario" type="button">＋ Adicionar outra linha</button>
+        <button id="lan-salvar-todas" class="primario" type="button">Salvar todas</button>
+      </div>
+      <p id="lan-total" class="muted" role="status"></p>
+      <p id="lan-erro" class="erro" role="alert"></p>
+      <p id="lan-resultado" class="resultado-ok" role="status"></p>
+    </div>
+    <div class="cartao">
+      <h3>Recém-lançados — corrigir ou excluir aqui</h3>
+      <ul id="lan-recentes" class="lista lista-acoes"></ul>
     </div>
   </section>
 
@@ -116,7 +111,7 @@
     <div class="cartao"><div class="cabecalho-cartao"><h2>Relatórios</h2><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div>
       <div class="grafico" id="rel-grafico-meses"></div>
       <div class="grafico" id="rel-grafico-categorias"></div>
-      <div id="rel-conteudo"></div>
+      <div id="rel-resumo"></div><div id="rel-conteudo"></div><button id="rel-pdf" class="primario" type="button">Imprimir / salvar relatório em PDF</button>
     </div>
   </section>
 
@@ -127,7 +122,7 @@
   <section id="lancamentos" hidden>
     <div class="cartao">
       <div class="cabecalho-cartao"><button type="button" class="voltar" data-voltar-mais>‹ Mais</button><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div>
-      <h2>Lançamentos</h2>
+      <h2 id="lanc-titulo">Lançamentos</h2>
       <form id="lanc-busca-form" class="busca-grade">
         <label>Buscar <input id="lanc-busca" type="search" placeholder="Descrição, categoria, membro…" autocomplete="off"></label>
         <label>Tipo
@@ -140,7 +135,7 @@
         <button class="secundario" type="submit">Buscar</button>
       </form>
       <p id="lanc-status" class="muted" role="status"></p>
-      <ul id="lanc-lista" class="lista lista-acoes"></ul>
+      <ul id="lanc-lista" class="lista lista-acoes"></ul><button id="lanc-pdf" class="secundario" type="button">Imprimir / salvar extrato em PDF</button>
     </div>
     <div id="lanc-editor" class="cartao confirmacao" hidden>
       <h3 id="lanc-editor-titulo">Editar lançamento</h3>
@@ -155,17 +150,9 @@
         </div>
         <div class="acoes">
           <button id="ed-cancelar" class="secundario" type="button">Cancelar</button>
-          <button class="primario" type="submit">Revisar alteração</button>
+          <button class="primario" type="submit">Salvar correção agora</button>
         </div>
       </form>
-      <div id="ed-confirmacao" hidden>
-        <h4>Confira a alteração</h4>
-        <dl id="ed-resumo"></dl>
-        <div class="acoes">
-          <button id="ed-voltar" class="secundario" type="button">Voltar e corrigir</button>
-          <button id="ed-confirmar" class="primario" type="button">Confirmar alteração</button>
-        </div>
-      </div>
       <p id="ed-resultado" role="status"></p>
     </div>
     <input id="lanc-comprovante-arquivo" type="file" accept="image/*,application/pdf" hidden>
@@ -260,8 +247,8 @@
   <section id="importar" hidden>
     <div class="cartao">
       <div class="cabecalho-cartao"><button type="button" class="voltar" data-voltar-mais>‹ Mais</button></div>
-      <h2>Importar extrato</h2>
-      <p class="muted">Arquivo <strong>XLSX</strong> ou <strong>PDF</strong> do banco. A leitura é feita neste aparelho; nada é enviado antes de você revisar e confirmar. Confira cada linha: em PDF a leitura é aproximada.</p>
+      <h2>Importar extrato Sicoob</h2>
+      <p class="muted">Envie o <strong>PDF do extrato Sicoob</strong> (ou XLSX). O aplicativo reconhece data, descrição, entradas e saídas, sugere categoria e membro do dízimo e <strong>marca o que já foi lançado</strong>. Nada grava antes de você revisar e tocar em importar.</p>
       <label>Arquivo do extrato <input id="imp-arquivo" type="file" accept=".xlsx,.pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/pdf"></label>
       <p id="imp-status" role="status"></p>
       <div id="imp-previa" hidden>
@@ -273,10 +260,10 @@
           </span>
         </div>
         <div class="imp-tabela-wrap"><table class="imp-tabela">
-          <thead><tr><th>✓</th><th>Data</th><th>Descrição</th><th>Tipo</th><th>Categoria</th><th>Valor (R$)</th></tr></thead>
+          <thead><tr><th>✓</th><th>Data</th><th>Descrição do extrato</th><th>Tipo</th><th>Categoria</th><th>Membro (dízimo)</th><th>Valor (R$)</th><th>Situação</th></tr></thead>
           <tbody id="imp-linhas"></tbody>
         </table></div>
-        <button id="imp-confirmar" class="primario" type="button">Revisar e importar selecionados</button>
+        <button id="imp-confirmar" class="primario" type="button">Importar selecionados agora</button>
         <p id="imp-resultado" role="status"></p>
       </div>
     </div>
@@ -358,11 +345,15 @@
       <button type="button" class="atalho-destaque atalho-mais" data-abrir-historico="mais"><span aria-hidden="true">▦</span><span><strong>Histórico 2026</strong><small>Entradas, saídas e saldo do ano — por categoria e mês a mês</small></span><span aria-hidden="true">›</span></button>
       <button type="button" id="mais-saldo-abertura" class="atalho-destaque atalho-mais" data-atalho="saldo-abertura" hidden><span aria-hidden="true">◷</span><span><strong>Saldo 2026 — abertura de 2027</strong><small>Só pastor · preparado para a virada do ano (01/01/2027)</small></span><span aria-hidden="true">›</span></button>
       <div id="mais-atalhos" class="atalhos">
+        <button type="button" data-atalho="receitas"><span>＋</span><strong>Receitas</strong><small>Dízimos, ofertas e entradas</small></button>
+        <button type="button" data-atalho="despesas"><span>−</span><strong>Despesas</strong><small>Saídas e pagamentos</small></button>
+        <button type="button" data-atalho="dizimos"><span>♥</span><strong>Dízimos</strong><small>Por membro, semana e mês</small></button>
+        <button type="button" data-atalho="relatorios"><span>▦</span><strong>Relatórios</strong><small>Totais, gráficos e PDF</small></button>
         <button type="button" data-atalho="lancamentos"><span>☰</span><strong>Lançamentos</strong><small>Buscar, editar, excluir, comprovantes</small></button>
         <button type="button" data-atalho="recibos"><span>▤</span><strong>Recibos</strong><small>Criar, visualizar e imprimir</small></button>
         <button type="button" data-atalho="membros"><span>♥</span><strong>Membros</strong><small>Cadastro para os dízimos</small></button>
         <button type="button" data-atalho="compromissos"><span>◷</span><strong>Compromissos</strong><small>Contas e parcelas recorrentes</small></button>
-        <button type="button" data-atalho="importar"><span>⇪</span><strong>Importar extrato</strong><small>XLSX ou PDF do banco</small></button>
+        <button type="button" data-atalho="importar"><span>⇪</span><strong>Importar extrato Sicoob</strong><small>PDF do banco, sem duplicar</small></button>
         <button type="button" data-atalho="logs"><span>≡</span><strong>Registros</strong><small>Quem fez o quê (logs)</small></button>
       </div>
       <p id="mais-conselho" class="aviso-inline" hidden>Acesso do Conselho: somente relatórios (incluindo o Histórico 2026).</p>
@@ -383,15 +374,16 @@
   </div>
 </div>
 
-<div id="recibo-impressao" aria-hidden="true"></div>
+<div id="recibo-impressao" aria-hidden="true"></div><div id="relatorio-impressao" aria-hidden="true"></div><div id="toast" class="toast" role="status" hidden></div>
 
 <nav class="barra" aria-label="Acesso rápido">
-  <button data-tela="painel" id="nav-painel" class="ativo"><span>⌂</span>Início</button>
+  <button data-tela="painel" id="nav-painel" class="ativo"><span>⌂</span>Painel</button>
   <button data-tela="lancar" id="nav-lancar"><span>＋</span>Lançar</button>
-  <button data-tela="relatorios"><span>▦</span>Relatórios</button>
-  <button data-tela="dizimos" id="nav-dizimos"><span>♥</span>Dízimos</button>
+  <button data-tela="receitas" id="nav-receitas"><span>＋</span>Receitas</button>
+  <button data-tela="despesas" id="nav-despesas"><span>−</span>Despesas</button>
+  <button data-tela="relatorios" id="nav-relatorios" hidden><span>▦</span>Relatórios</button>
   <button data-tela="mais"><span>•••</span>Mais</button>
 </nav>
-<script src="app.js?v=20261224-tesouraria2-7"></script>
+<script src="app.js?v=20261224-tesouraria2-8"></script>
 </body>
 </html>

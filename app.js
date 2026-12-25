@@ -95,14 +95,16 @@ const Puro = (() => {
       [/dizimo/, 'Dízimo'],
       [/oferta especifica|oferta mission|oferta de missoes/, 'Ofertas Específicas'],
       [/oferta|coleta|culto/, 'Oferta'],
-      [/presbiterio|sinodo|parceria|repasse|convenio/, 'Parcerias']
+      [/presbiterio|sinodo|parceria|repasse|convenio/, 'Parcerias'],
+      [/pix recebido|transferencia recebida|ted recebida|credito/, 'Oferta']
     ] : [
       [/sustento|pastor|prebenda|inss|salario/, 'Sustento Pastoral'],
       [/verba presbiterial|presbiterio|sinodo/, 'Verba Presbiterial'],
       [/acao social|cesta|assistencia|doacao|ajuda/, 'Ação Social'],
       [/evangelismo|missao|missionari|literatura|folheto/, 'Evangelismo Local'],
       [/energia|eletric|agua|esgoto|internet|telefone|aluguel|reforma|material|construcao|manutencao|equipamento|som|patrimonio|limpeza|gas\b/, 'Patrimônio'],
-      [/causa local|departamento|saf\b|uph\b|ump\b|upa\b|ucp\b|escola biblica|ebd\b/, 'Causas Locais']
+      [/causa local|departamento|saf\b|uph\b|ump\b|upa\b|ucp\b|escola biblica|ebd\b/, 'Causas Locais'],
+      [/tarifa|taxa bancaria|juros|iof|pix enviado|pagamento|pagto|boleto/, 'Outras Despesas']
     ];
     for (const [re, cat] of regras) if (re.test(d)) return cat;
     return tipo === 'receita' ? 'Outras Receitas' : 'Outras Despesas';
@@ -187,20 +189,37 @@ const Puro = (() => {
     return itens;
   }
 
-  /* Texto extraído de PDF -> itens (heurística data + descrição + valor).
-     Se houver dois valores na linha (valor e saldo), usa o primeiro. */
+  /* Texto de PDF -> itens. Formato Sicoob: data, histórico, documento,
+     valor com C/D e saldo; descrição pode continuar na linha seguinte
+     (remetente/favorecido). Saldos/cabeçalhos/totais são ignorados e o
+     saldo (2º valor) nunca vira lançamento. */
   function textoPdfParaItens(texto, anoAtual) {
     const itens = [];
     const reData = /(\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d{4}-\d{2}-\d{2})/;
     const reValor = /-?\(?\d{1,3}(?:\.\d{3})*,\d{2}\)?[ ]?[DCdc]?\b|-?\d+,\d{2}[ ]?[DCdc]?\b/g;
+    const ignorar = d => /^(saldo|total|extrato|data\b|historico|documento|valor\b|agencia|conta\b|periodo|cooperativa|sicoob|pagina)/.test(semAcento(d).trim());
     for (const linhaBruta of String(texto || '').split(/\r?\n/)) {
       const linha = linhaBruta.replace(/\s+/g, ' ').trim();
+      if (!linha) continue;
       const md = linha.match(reData);
-      if (!md) continue;
+      if (!md) {
+        // Continuação da descrição (ex.: "REMETENTE: FULANO" / favorecido).
+        const cont = linha.replace(/^(remetente|favorecido|nome|detalhe)\s*:\s*/i, '').trim();
+        if (itens.length && /[A-Za-zÀ-ÿ]{3,}/.test(cont) && !ignorar(cont) && !/^\d+$/.test(cont)) {
+          const ult = itens[itens.length - 1];
+          if (!semAcento(ult.descricao).includes(semAcento(cont))) ult.descricao = (ult.descricao + ' — ' + cont).slice(0, 200);
+          ult.categoria = sugerirCategoria(ult.descricao, ult.tipo);
+          ult.hash = hashExtrato(ult);
+        }
+        continue;
+      }
       const resto = linha.slice(md.index + md[0].length);
       const valores = [...resto.matchAll(reValor)];
       if (!valores.length) continue;
-      const bruto = valores[0][0];
+      // Com C/D explícito, esse é o valor do lançamento (não o saldo).
+      const comCD = valores.find(m => /[DCdc]$/.test(m[0].trim()));
+      const escolhido = comCD || valores[0];
+      const bruto = escolhido[0];
       let v = parseValorBR(bruto);
       const sufixo = bruto.trim().slice(-1).toUpperCase();
       let tipo;
@@ -209,9 +228,10 @@ const Puro = (() => {
       else tipo = v < 0 ? 'despesa' : 'receita';
       const valor = Math.abs(v);
       if (!valor) continue;
-      let descricao = resto.slice(0, valores[0].index).replace(/R\$\s*$/i, '').replace(/[-–—:;|]+$/g, '').trim();
+      let descricao = resto.slice(0, escolhido.index).replace(/R\$\s*$/i, '').replace(/[-–—:;|]+$/g, '').trim();
+      descricao = descricao.replace(/\s+\d{5,}$/, '').trim(); // nº do documento no fim
       if (!descricao) descricao = linha.slice(0, md.index).trim();
-      if (/^saldo/i.test(semAcento(descricao))) continue;
+      if (ignorar(descricao)) continue;
       const data = dataParaISO(md[1], anoAtual);
       if (!data) continue;
       const item = { tipo, data, descricao: descricao || (tipo === 'receita' ? 'Receita importada' : 'Despesa importada'), categoria: '', valor: Math.round(valor * 100) / 100 };
@@ -220,6 +240,42 @@ const Puro = (() => {
       itens.push(item);
     }
     return itens;
+  }
+
+  /* Membro provável na descrição (nome completo ou 2+ partes do nome). */
+  function sugerirMembro(descricao, membros) {
+    const d = ' ' + semAcento(descricao).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ') + ' ';
+    let melhor = '', pontos = 0;
+    for (const nome of membros || []) {
+      const partes = semAcento(nome).split(/\s+/).filter(x => x.length > 2 && !['dos','das','de','da','do'].includes(x));
+      const achadas = partes.filter(x => d.includes(' ' + x + ' ')).length;
+      const score = achadas === partes.length && partes.length ? 100 + achadas : achadas;
+      if (achadas >= 2 && score > pontos) { pontos = score; melhor = nome; }
+    }
+    return melhor;
+  }
+
+  /* Marca duplicados: dentro do arquivo e contra lançamentos existentes
+     (hash do extrato ou mesma data+tipo+valor+descrição parecida). */
+  function marcarDuplicidades(itens, existentes) {
+    const vistos = new Set();
+    return (itens || []).map(item => {
+      const copia = { ...item, duplicado: false, motivoDuplicidade: '' };
+      const chave = hashExtrato(copia);
+      if (vistos.has(chave)) { copia.duplicado = true; copia.motivoDuplicidade = 'repetido neste extrato'; }
+      vistos.add(chave);
+      if (!copia.duplicado) {
+        const igual = (existentes || []).find(x => {
+          const dataX = x.dataISO || dataParaISO(x.data);
+          if (x.tipo !== copia.tipo || dataX !== copia.data || Math.abs((Number(x.valor)||0) - copia.valor) > 0.005) return false;
+          if (x.hashExtrato && (x.hashExtrato === copia.hash || x.hashExtrato === chave)) return true;
+          const a = semAcento(x.descricao), b = semAcento(copia.descricao);
+          return a === b || a.includes(b) || b.includes(a);
+        });
+        if (igual) { copia.duplicado = true; copia.motivoDuplicidade = 'já lançado em ' + isoParaBR(copia.data); }
+      }
+      return copia;
+    });
   }
 
   /* ---------- ZIP mínimo (para XLSX), sem biblioteca externa ---------- */
@@ -468,7 +524,7 @@ const Puro = (() => {
   }
 
   return { CATEGORIAS, esc, moedaReal, semAcento, parseValorBR, dataParaISO, isoParaBR,
-    valorPorExtenso, sugerirCategoria, hashExtrato, linhasParaItensExtrato, textoPdfParaItens,
+    valorPorExtenso, sugerirCategoria, sugerirMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens,
     unzipEntradas, parseSharedStrings, parsePlanilhaXml, lerXlsx,
     decodificarPdfString, decodificarPdfHex, extrairTextoConteudoPdf, extrairTextoPdf,
     MESES_HISTORICO, agregarHistorico, filtrarHistorico, SALDO_ABERTURA_2026, validarSaldoAbertura };
@@ -478,7 +534,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Puro;
 /* ================= Parte 2: interface (só no navegador) ================= */
 if (typeof document !== 'undefined') {
 const { CATEGORIAS, esc, moedaReal, semAcento, parseValorBR, dataParaISO, isoParaBR,
-  valorPorExtenso, hashExtrato, linhasParaItensExtrato, textoPdfParaItens, lerXlsx, extrairTextoPdf,
+  valorPorExtenso, sugerirMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens, lerXlsx, extrairTextoPdf,
   MESES_HISTORICO, filtrarHistorico, SALDO_ABERTURA_2026, validarSaldoAbertura } = Puro;
 const $ = id => document.getElementById(id);
 // Acesso salvo: guarda só o token revogável do aparelho, nunca a senha.
@@ -566,6 +622,16 @@ function demoGraficos() {
   }));
   return { meses, receitasCategoria: demoPorCategoria('receita'), despesasCategoria: demoPorCategoria('despesa') };
 }
+
+function demoResumo() {
+  const rec = demo.lancamentos.filter(x=>x.tipo==='receita'), des = demo.lancamentos.filter(x=>x.tipo==='despesa');
+  const diz = rec.filter(x=>x.categoria==='Dízimo');
+  const entradasMes = demoSoma(rec), saidasMes = demoSoma(des);
+  return { saldoAnterior: 0, entradasMes, saidasMes, saldoAtual: entradasMes-saidasMes,
+    receitasTotal: entradasMes, despesasTotal: saidasMes,
+    dizimosHoje: 0, dizimosSemana: demoSoma(diz), dizimosMes: demoSoma(diz),
+    meses: [{ mes:'2027-01', entradas:entradasMes, saidas:saidasMes, saldoMes:entradasMes-saidasMes, saldoAcumulado:entradasMes-saidasMes }] };
+}
 function demoLog(acao, detalhes) {
   demo.logs.unshift({ data: new Date().toLocaleString('pt-BR'), usuario: DEMO_NOMES[papel] || 'Demonstração', acao, detalhes: detalhes || '' });
 }
@@ -581,8 +647,8 @@ async function apiDemo(acao, extra = {}) {
       nome: DEMO_NOMES[papel], receitasTotal: demoSoma(rec), despesasTotal: demoSoma(des),
       saldo: demoSoma(rec) - demoSoma(des), receitasMes: demoSoma(rec), despesasMes: demoSoma(des),
       ultimos: demo.lancamentos.slice().sort((a, b) => b.dataISO.localeCompare(a.dataISO)).slice(0, 8),
-      escritaAtivada: true, ambiente: 'demonstração', graficos: demoGraficos() };
-    case 'relatorios': return { receitas: demoPorCategoria('receita'), despesas: demoPorCategoria('despesa'), graficos: demoGraficos() };
+      escritaAtivada: true, ambiente: 'demonstração', graficos: demoGraficos(), resumo: demoResumo() };
+    case 'relatorios': return { receitas: demoPorCategoria('receita'), despesas: demoPorCategoria('despesa'), graficos: demoGraficos(), resumo: demoResumo() };
     case 'dizimos': demoExigir(); return rec.filter(x => x.categoria === 'Dízimo')
       .sort((a, b) => b.dataISO.localeCompare(a.dataISO)).map(x => ({ data: x.data, descricao: x.descricao, valor: x.valor }));
     case 'lancar-opcoes': demoExigir(); return { categorias: CATEGORIAS, membros: demo.membros.slice(), escritaAtivada: true };
@@ -594,6 +660,17 @@ async function apiDemo(acao, extra = {}) {
         comprovante: l.comprovante || '', usuario: DEMO_NOMES[papel] };
       demo.lancamentos.push(item); demoLog('Lançamento ' + l.tipo + ' (demonstração)', item.descricao);
       return { id: item.id, tipo: item.tipo };
+    }
+    case 'lancar-lote': {
+      demoExigir();
+      const resultados = (extra.lancamentos || []).map((l, indice) => {
+        const item = { tipo: l.tipo, id: demo.proximoId[l.tipo]++, data: isoParaBR(l.data), dataISO: l.data,
+          descricao: l.descricao, categoria: l.categoria, valor: Number(l.valor) || 0, usuario: DEMO_NOMES[papel] };
+        demo.lancamentos.push(item);
+        return { indice, ok: true, id: item.id, tipo: item.tipo };
+      });
+      demoLog('Lançamentos em lote (demonstração)', resultados.length + ' linha(s)');
+      return { gravados: resultados.length, resultados };
     }
     case 'lancamentos': {
       demoExigir();
@@ -711,12 +788,21 @@ async function api(acao, extra = {}) {
 }
 const TELAS = ['painel', 'lancar', 'relatorios', 'dizimos', 'mais', 'lancamentos', 'recibos', 'membros', 'compromissos', 'importar', 'logs', 'historico', 'saldo-abertura'];
 const TELAS_CONSELHO = ['relatorios', 'historico', 'mais']; // conselho: só relatórios (incl. Histórico 2026) + sair em Mais
+let filtroTipoLancamentos = '';
 function mostrar(tela) {
+  if (tela === 'receitas' || tela === 'despesas') {
+    filtroTipoLancamentos = tela === 'receitas' ? 'receita' : 'despesa';
+    $('lanc-tipo').value = filtroTipoLancamentos;
+    $('lanc-titulo').textContent = tela === 'receitas' ? 'Receitas' : 'Despesas';
+    tela = 'lancamentos';
+  } else if (tela === 'lancamentos') {
+    filtroTipoLancamentos = ''; $('lanc-tipo').value = ''; $('lanc-titulo').textContent = 'Lançamentos';
+  }
   if (ehConselho() && !TELAS_CONSELHO.includes(tela)) tela = 'relatorios';
   if (tela === 'saldo-abertura' && papel !== 'pastor') tela = 'mais'; // abertura: só pastor
   TELAS.forEach(t => { $(t).hidden = t !== tela; });
   document.querySelectorAll('.barra [data-tela]').forEach(b => {
-    const ativa = b.dataset.tela === tela || (b.dataset.tela === 'mais' && ['lancamentos', 'recibos', 'membros', 'compromissos', 'importar', 'logs', 'historico', 'saldo-abertura'].includes(tela));
+    const ativa = b.dataset.tela === tela || (tela === 'lancamentos' && ((filtroTipoLancamentos==='receita'&&b.dataset.tela==='receitas')||(filtroTipoLancamentos==='despesa'&&b.dataset.tela==='despesas'))) || (b.dataset.tela === 'mais' && ['lancamentos', 'recibos', 'membros', 'compromissos', 'importar', 'logs', 'historico', 'saldo-abertura'].includes(tela));
     b.classList.toggle('ativo', ativa);
   });
   window.scrollTo({ top: 0 });
@@ -803,6 +889,13 @@ function renderizar() {
     $('saldo').textContent = moeda(p.saldo);
     $('resumo').textContent = valoresVisiveis ? 'Receitas ' + moeda(p.receitasTotal) + ' · Despesas ' + moeda(p.despesasTotal) : 'Valores ocultos';
     $('rec-mes').textContent = moeda(p.receitasMes); $('des-mes').textContent = moeda(p.despesasMes);
+    const r = p.resumo || {};
+    $('conta-mes').innerHTML =
+      '<dt>Saldo do mês passado</dt><dd>' + moeda(r.saldoAnterior) + '</dd>' +
+      '<dt>+ Entradas deste mês</dt><dd class="valor-rec">' + moeda(r.entradasMes) + '</dd>' +
+      '<dt>− Saídas deste mês</dt><dd class="valor-des">' + moeda(r.saidasMes) + '</dd>' +
+      '<dt>= Saldo atual</dt><dd>' + moeda(r.saldoAtual) + '</dd>' +
+      '<dt>Dízimos hoje / semana / mês</dt><dd>' + moeda(r.dizimosHoje) + ' · ' + moeda(r.dizimosSemana) + ' · ' + moeda(r.dizimosMes) + '</dd>';
     $('painel-grafico-meses').innerHTML = graficoMesesSvg(p.graficos);
     $('painel-grafico-categorias').innerHTML = graficosHtml(p.graficos) || '<p class="muted">Sem dados por categoria.</p>';
     $('ultimos').innerHTML = (p.ultimos || []).map(x =>
@@ -825,6 +918,17 @@ function renderizar() {
     const tabela = (titulo, itens) => '<h3>' + titulo + '</h3><table><thead><tr><th>Categoria</th><th>Total</th></tr></thead><tbody>' +
       (itens || []).map(x => '<tr><td>' + esc(x.categoria) + '</td><td><b>' + moeda(x.total) + '</b></td></tr>').join('') + '</tbody></table>';
     $('rel-conteudo').innerHTML = tabela('Receitas por categoria', rel.receitas) + tabela('Despesas por categoria', rel.despesas);
+    const rr = rel.resumo || {};
+    $('rel-resumo').innerHTML = '<h3>Resumo conferido</h3><dl class="resumo-dl">' +
+      '<dt>Saldo do mês passado</dt><dd>' + moeda(rr.saldoAnterior) + '</dd>' +
+      '<dt>Entradas do mês</dt><dd>' + moeda(rr.entradasMes) + '</dd>' +
+      '<dt>Saídas do mês</dt><dd>' + moeda(rr.saidasMes) + '</dd>' +
+      '<dt>Saldo atual</dt><dd>' + moeda(rr.saldoAtual) + '</dd>' +
+      '<dt>Total de entradas</dt><dd>' + moeda(rr.receitasTotal) + '</dd>' +
+      '<dt>Total de saídas</dt><dd>' + moeda(rr.despesasTotal) + '</dd></dl>' +
+      '<h3>Mês a mês (saldo acumulado)</h3><div class="tabela-wrap"><table><thead><tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Saldo do mês</th><th>Acumulado</th></tr></thead><tbody>' +
+      (rr.meses || []).map(m => '<tr><td>' + esc(m.mes) + '</td><td>' + moeda(m.entradas) + '</td><td>' + moeda(m.saidas) + '</td><td>' + moeda(m.saldoMes) + '</td><td><b>' + moeda(m.saldoAcumulado) + '</b></td></tr>').join('') +
+      '</tbody></table></div>';
   }
   if (!ehConselho() && dadosDizimos) {
     $('diz-lista').innerHTML = dadosDizimos.map(x => '<li><span>' + esc(x.data) + ' · ' + esc(x.descricao) + '</span><b>' + moeda(x.valor) + '</b></li>').join('') || '<li>Sem dízimos.</li>';
@@ -873,7 +977,7 @@ async function carregar() {
     $('mais-quem').textContent = (nomeUsuario || 'Conselho IPVP') + ' · somente relatórios';
     $('mais-atalhos').hidden = true; $('mais-conselho').hidden = false;
     $('mais-saldo-abertura').hidden = true; // abertura: só pastor (histórico continua visível)
-    ['nav-painel', 'nav-lancar', 'nav-dizimos'].forEach(id => { $(id).hidden = true; });
+    ['nav-painel','nav-lancar','nav-receitas','nav-despesas'].forEach(id => { $(id).hidden = true; }); $('nav-relatorios').hidden = false;
     document.querySelector('.barra').classList.add('barra-conselho');
     renderizar(); mostrar('relatorios');
     return;
@@ -885,7 +989,7 @@ async function carregar() {
   $('mais-quem').textContent = p.nome + ' · pode lançar (escrita ' + (p.escritaAtivada ? 'ativada' : 'desativada nesta fase') + ')';
   $('mais-atalhos').hidden = false; $('mais-conselho').hidden = true;
   $('mais-saldo-abertura').hidden = papel !== 'pastor'; // abertura: só pastor
-  ['nav-painel', 'nav-lancar', 'nav-dizimos'].forEach(id => { $(id).hidden = false; });
+  ['nav-painel','nav-lancar','nav-receitas','nav-despesas'].forEach(id => { $(id).hidden = false; }); $('nav-relatorios').hidden = true;
   document.querySelector('.barra').classList.remove('barra-conselho');
   $('lancar-aviso').hidden = !!p.escritaAtivada;
   renderizar(); mostrar('painel');
@@ -933,89 +1037,166 @@ async function enviarComprovante(arquivo, extra = {}) {
   return d.url;
 }
 
-/* ---------------- Lançar ---------------- */
-function preencherCategorias() {
-  $('lan-categoria').innerHTML = CATEGORIAS[tipoLancamento].map(c => '<option>' + esc(c) + '</option>').join('');
-  atualizarCampoMembro();
+/* ---------------- Lançar rápido: várias linhas, salva na hora ----------------
+   Sem tela de confirmação: tocou Salvar, a linha entra na lista na hora
+   (otimista) e grava em segundo plano; confirmação clara ao concluir,
+   com Editar/Excluir/Desfazer nos recém-lançados. */
+let tipoLote = 'receita';
+let recentes = []; // {tipo,id,dataISO,descricao,categoria,valor,estado}
+const novaChave = () => (crypto.randomUUID ? crypto.randomUUID() : 'lan-' + Date.now() + '-' + Math.random().toString(16).slice(2));
+function opcoesMembros(selecionado) {
+  return '<option value="">Selecione o membro</option>' + listaMembros.map(m =>
+    '<option' + (m === selecionado ? ' selected' : '') + '>' + esc(m) + '</option>').join('');
 }
+function linhaLancamentoHtml() {
+  const cats = CATEGORIAS[tipoLote].map(c => '<option>' + esc(c) + '</option>').join('');
+  return '<div class="lan-linha cartao-mini">' +
+    '<div class="lan-linha-topo"><strong class="lan-linha-titulo">' + (tipoLote === 'receita' ? 'Entrada' : 'Saída') + '</strong>' +
+    '<button type="button" class="botao-mini perigo-texto lan-remover">Remover</button></div>' +
+    '<div class="form-grade">' +
+    '<label>Categoria <select class="lan-cat">' + cats + '</select></label>' +
+    '<label class="lan-membro-campo" hidden>Membro (dízimo) <select class="lan-membro">' + opcoesMembros('') + '</select></label>' +
+    '<label>Valor (R$) <input class="lan-valor" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0,00"></label>' +
+    '<label class="largo">Descrição <input class="lan-desc" maxlength="160" placeholder="' +
+      (tipoLote === 'receita' ? 'Ex.: nome do membro, oferta do culto' : 'Ex.: energia elétrica, material') + '"></label>' +
+    '</div>' +
+    '<button type="button" class="primario lan-salvar-uma">Salvar esta linha</button>' +
+    '<p class="lan-linha-status" role="status"></p></div>';
+}
+function atualizarLinha(linha) {
+  const dizimo = tipoLote === 'receita' && linha.querySelector('.lan-cat').value === 'Dízimo';
+  linha.querySelector('.lan-membro-campo').hidden = !dizimo;
+  atualizarTotalLote();
+}
+function adicionarLinha(focar) {
+  const div = document.createElement('div');
+  div.innerHTML = linhaLancamentoHtml();
+  const linha = div.firstElementChild;
+  $('lan-linhas').appendChild(linha);
+  linha.querySelector('.lan-cat').onchange = () => atualizarLinha(linha);
+  linha.querySelector('.lan-membro').onchange = ev => {
+    if (ev.target.value && !linha.querySelector('.lan-desc').value) linha.querySelector('.lan-desc').value = ev.target.value;
+  };
+  linha.querySelector('.lan-valor').addEventListener('input', atualizarTotalLote);
+  linha.querySelector('.lan-remover').onclick = () => { linha.remove(); if (!$('lan-linhas').children.length) adicionarLinha(false); atualizarTotalLote(); };
+  linha.querySelector('.lan-salvar-uma').onclick = () => salvarLinhas([linha]);
+  atualizarLinha(linha);
+  if (focar) linha.querySelector('.lan-valor').focus();
+  return linha;
+}
+function lerLinha(linha) {
+  const categoria = linha.querySelector('.lan-cat').value;
+  const membro = linha.querySelector('.lan-membro-campo').hidden ? '' : linha.querySelector('.lan-membro').value;
+  const valor = Math.round((Number(linha.querySelector('.lan-valor').value) || 0) * 100) / 100;
+  let descricao = linha.querySelector('.lan-desc').value.trim();
+  if (!descricao && membro) descricao = membro;
+  if (!descricao && categoria === 'Oferta') descricao = 'Oferta';
+  return { tipo: tipoLote, data: $('lan-data-geral').value, categoria, membro, descricao, valor, chave: novaChave() };
+}
+function atualizarTotalLote() {
+  const linhas = [...$('lan-linhas').children];
+  const total = linhas.reduce((s, l) => s + (Number(l.querySelector('.lan-valor').value) || 0), 0);
+  $('lan-total').textContent = linhas.length + ' linha(s) · Total ' + moedaReal(total) +
+    ' · Salve uma por uma ou todas juntas.';
+  $('lan-salvar-todas').textContent = 'Salvar todas (' + linhas.length + ')';
+}
+function mostrarToast(texto) {
+  const t = $('toast'); t.textContent = texto; t.hidden = false;
+  clearTimeout(mostrarToast._timer);
+  mostrarToast._timer = setTimeout(() => { t.hidden = true; }, 4200);
+}
+function renderizarRecentes() {
+  $('lan-recentes').innerHTML = recentes.map((x, i) =>
+    '<li><div class="item-texto"><span>' + esc(isoParaBR(x.dataISO)) + ' · ' + esc(x.descricao) + '</span>' +
+    '<small class="muted">' + (x.tipo === 'despesa' ? 'Saída' : 'Entrada') + ' · ' + esc(x.categoria) + ' · ' +
+    (x.estado === 'gravando' ? 'gravando…' : x.estado === 'erro' ? 'não gravou — tente de novo' : '✓ gravado') + '</small></div>' +
+    '<b class="' + (x.tipo === 'despesa' ? 'valor-des' : 'valor-rec') + '">' + moedaAssinada(x.tipo, x.valor) + '</b>' +
+    '<div class="item-acoes">' +
+    (x.estado === 'gravado' ? '<button type="button" class="botao-mini" data-rec-editar="' + i + '">Editar</button>' +
+      '<button type="button" class="botao-mini perigo-texto" data-rec-excluir="' + i + '">Excluir / desfazer</button>' : '') +
+    (x.estado === 'erro' ? '<button type="button" class="botao-mini" data-rec-repetir="' + i + '">Tentar de novo</button>' : '') +
+    '</div></li>').join('') || '<li>Nada lançado ainda nesta sessão.</li>';
+  $('lan-recentes').querySelectorAll('[data-rec-editar]').forEach(b => b.onclick = () => {
+    mostrar(recentes[Number(b.dataset.recEditar)].tipo === 'receita' ? 'receitas' : 'despesas');
+  });
+  $('lan-recentes').querySelectorAll('[data-rec-excluir]').forEach(b => b.onclick = async () => {
+    const x = recentes[Number(b.dataset.recExcluir)];
+    await excluirLancamento(x, true);
+    recentes = recentes.filter(y => y !== x); renderizarRecentes();
+  });
+  $('lan-recentes').querySelectorAll('[data-rec-repetir]').forEach(b => b.onclick = () => {
+    const x = recentes[Number(b.dataset.recRepetir)];
+    gravarRecentes([x]);
+  });
+}
+async function gravarRecentes(itens) {
+  itens.forEach(x => { x.estado = 'gravando'; });
+  renderizarRecentes();
+  try {
+    const d = itens.length === 1
+      ? { gravados: 1, resultados: [{ indice: 0, ok: true, ...(await api('lancar', { lancamento: itens[0].payload })) }] }
+      : await api('lancar-lote', { lancamentos: itens.map(x => x.payload) });
+    (d.resultados || []).forEach(r => {
+      const x = itens[r.indice]; if (!x) return;
+      if (r.ok) { x.estado = 'gravado'; x.id = r.id; }
+      else { x.estado = 'erro'; x.erro = r.erro; }
+    });
+    const ok = itens.filter(x => x.estado === 'gravado').length;
+    if (ok) mostrarToast('✓ ' + ok + ' lançamento(s) gravado(s) de verdade.');
+    $('lan-resultado').textContent = ok
+      ? '✓ Gravado: ' + itens.filter(x => x.estado === 'gravado').map(x => x.descricao + ' ' + moedaReal(x.valor)).join(' · ')
+      : 'Não gravou: ' + (itens[0].erro || 'erro no servidor.');
+    renderizarRecentes();
+    atualizarPainelRelatorios().catch(() => {});
+    api('dizimos').then(dz => { dadosDizimos = dz; renderizar(); }).catch(() => {});
+  } catch (e) {
+    // Backend antigo sem lancar-lote: cai para um a um (mesmas chaves).
+    if (itens.length > 1 && /desconhecida/i.test(e.message)) {
+      for (const x of itens) await gravarRecentes([x]);
+      return;
+    }
+    itens.forEach(x => { x.estado = 'erro'; x.erro = e.message; });
+    $('lan-resultado').textContent = 'Não gravou: ' + e.message;
+    renderizarRecentes();
+  }
+}
+function salvarLinhas(linhas) {
+  $('lan-erro').textContent = '';
+  const payloads = [];
+  for (const linha of linhas) {
+    const p = lerLinha(linha);
+    const status = linha.querySelector('.lan-linha-status');
+    if (!p.data) { $('lan-erro').textContent = 'Informe a data.'; return; }
+    if (!p.valor || p.valor <= 0) { status.textContent = 'Informe o valor desta linha.'; linha.querySelector('.lan-valor').focus(); return; }
+    if (p.categoria === 'Dízimo' && !p.membro) { status.textContent = 'Selecione o membro do dízimo.'; return; }
+    if (!p.descricao) { status.textContent = 'Informe a descrição.'; linha.querySelector('.lan-desc').focus(); return; }
+    status.textContent = '';
+    payloads.push(p);
+  }
+  // Otimista: entra na lista na hora, formulário libera para o próximo.
+  const itens = payloads.map(p => ({ tipo: p.tipo, id: null, dataISO: p.data, descricao: p.descricao,
+    categoria: p.categoria, valor: p.valor, estado: 'gravando', payload: p }));
+  recentes = itens.concat(recentes).slice(0, 30);
+  linhas.forEach(l => l.remove());
+  if (!$('lan-linhas').children.length) adicionarLinha(true);
+  atualizarTotalLote(); renderizarRecentes();
+  mostrarToast('Salvando ' + itens.length + ' lançamento(s)…');
+  gravarRecentes(itens);
+}
+document.querySelectorAll('[data-tipo-lote]').forEach(b => b.onclick = () => {
+  tipoLote = b.dataset.tipoLote;
+  document.querySelectorAll('[data-tipo-lote]').forEach(x => x.classList.toggle('ativo', x === b));
+  $('lan-linhas').innerHTML = ''; adicionarLinha(false);
+});
+$('lan-adicionar').onclick = () => adicionarLinha(true);
+$('lan-salvar-todas').onclick = () => salvarLinhas([...$('lan-linhas').children]);
+$('lan-data-geral').value = new Date().toISOString().slice(0, 10);
+adicionarLinha(false); renderizarRecentes();
 function preencherMembros(membros) {
   listaMembros = (membros || []).map(m => typeof m === 'string' ? m : (m.nome || '')).filter(Boolean);
-  const atual = $('lan-membro').value;
-  $('lan-membro').innerHTML = '<option value="">Selecione o membro</option>' + listaMembros.map(m => '<option>' + esc(m) + '</option>').join('');
-  if (atual) $('lan-membro').value = atual;
+  document.querySelectorAll('.lan-membro').forEach(sel => { const v = sel.value; sel.innerHTML = opcoesMembros(v); });
   renderizarMembros();
 }
-function atualizarCampoMembro() {
-  const dizimo = tipoLancamento === 'receita' && $('lan-categoria').value === 'Dízimo';
-  $('lan-membro-campo').hidden = !dizimo;
-  $('lan-membro').required = dizimo;
-}
-document.querySelectorAll('[data-tipo]').forEach(b => b.onclick = () => {
-  tipoLancamento = b.dataset.tipo;
-  document.querySelectorAll('[data-tipo]').forEach(x => x.classList.toggle('ativo', x === b));
-  preencherCategorias();
-});
-$('lan-categoria').onchange = atualizarCampoMembro;
-$('lan-membro').onchange = () => { if ($('lan-membro').value && !$('lan-descricao').value) $('lan-descricao').value = $('lan-membro').value; };
-$('lan-comprovante').onchange = () => {
-  const f = $('lan-comprovante').files[0];
-  $('lan-comprovante-nome').textContent = f ? f.name + ' (' + Math.max(1, Math.round(f.size / 1024)) + ' KB) — será enviado ao confirmar.' : 'Nenhum arquivo escolhido. O envio acontece ao confirmar.';
-};
-$('lan-data').value = new Date().toISOString().slice(0, 10);
-preencherCategorias();
-$('lancar-form').onsubmit = ev => {
-  ev.preventDefault();
-  $('lan-erro').textContent = ''; $('lan-resultado').textContent = '';
-  const valor = Number($('lan-valor').value);
-  const categoria = $('lan-categoria').value;
-  const membro = $('lan-membro-campo').hidden ? '' : $('lan-membro').value;
-  if (!valor || valor <= 0) { $('lan-erro').textContent = 'Informe um valor maior que zero.'; return; }
-  if (categoria === 'Dízimo' && !membro) { $('lan-erro').textContent = 'Selecione o membro do dízimo.'; return; }
-  // Chave única deste lançamento: toque duplo/reenvio não duplica.
-  lancamentoPendente = {
-    tipo: tipoLancamento, data: $('lan-data').value, categoria, membro,
-    descricao: $('lan-descricao').value.trim(), valor,
-    chave: (crypto.randomUUID ? crypto.randomUUID() : 'lan-' + Date.now() + '-' + Math.random().toString(16).slice(2))
-  };
-  $('lan-resumo').innerHTML =
-    '<dt>Tipo</dt><dd>' + (tipoLancamento === 'receita' ? 'Receita' : 'Despesa') + '</dd>' +
-    '<dt>Data</dt><dd>' + esc(isoParaBR(lancamentoPendente.data)) + '</dd>' +
-    '<dt>Categoria</dt><dd>' + esc(categoria) + '</dd>' +
-    (membro ? '<dt>Membro</dt><dd>' + esc(membro) + '</dd>' : '') +
-    '<dt>Descrição</dt><dd>' + esc(lancamentoPendente.descricao) + '</dd>' +
-    '<dt>Valor</dt><dd>' + moedaReal(valor) + '</dd>' +
-    '<dt>Comprovante</dt><dd>' + esc($('lan-comprovante').files[0] ? $('lan-comprovante').files[0].name : 'Nenhum') + '</dd>';
-  $('lan-confirmacao').hidden = false;
-  $('lan-confirmacao').scrollIntoView({ behavior: 'smooth', block: 'center' });
-};
-$('lan-voltar').onclick = () => { $('lan-confirmacao').hidden = true; lancamentoPendente = null; };
-$('lan-confirmar').onclick = async () => {
-  if (!lancamentoPendente || enviandoLancamento) return; // trava contra toque duplo
-  enviandoLancamento = true;
-  $('lan-confirmar').disabled = true; $('lan-voltar').disabled = true;
-  try {
-    const arquivo = $('lan-comprovante').files[0];
-    if (arquivo && !lancamentoPendente.comprovante) {
-      $('lan-confirmar').textContent = 'Enviando comprovante…';
-      // Se a trava de escrita barrar, o erro aparece aqui e nada é lançado.
-      lancamentoPendente.comprovante = await enviarComprovante(arquivo);
-    }
-    $('lan-confirmar').textContent = 'Gravando…';
-    const d = await api('lancar', { lancamento: lancamentoPendente });
-    $('lan-resultado').textContent = 'Lançamento gravado. ID ' + d.id + '.';
-    lancamentoPendente = null; $('lancar-form').reset();
-    $('lan-data').value = new Date().toISOString().slice(0, 10); preencherCategorias();
-    $('lan-comprovante-nome').textContent = 'Nenhum arquivo escolhido. O envio acontece ao confirmar.';
-    await atualizarPainelRelatorios();
-    try { dadosDizimos = await api('dizimos'); renderizar(); } catch (e) {}
-  } catch (e) {
-    $('lan-resultado').textContent = e.message; // ex.: trava de escrita — sem quebrar a tela
-  } finally {
-    enviandoLancamento = false;
-    $('lan-confirmar').disabled = false; $('lan-voltar').disabled = false;
-    $('lan-confirmar').textContent = 'Confirmar lançamento';
-  }
-};
 
 /* ---------------- Lançamentos: buscar/editar/excluir/comprovante ---------------- */
 async function carregarLancamentos() {
@@ -1085,54 +1266,56 @@ function abrirEditorLancamento(x) {
     (x.categoria && !cats.includes(x.categoria) ? '<option selected>' + esc(x.categoria) + '</option>' : '');
   $('ed-descricao').value = x.descricao || '';
   $('ed-comprovante').value = x.comprovante || '';
-  $('ed-confirmacao').hidden = true; $('ed-resultado').textContent = '';
+  $('ed-resultado').textContent = '';
   $('lanc-editor').hidden = false;
   $('lanc-editor').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 $('ed-cancelar').onclick = () => { $('lanc-editor').hidden = true; editandoLancamento = null; edicaoPendente = null; };
-$('lanc-editar-form').onsubmit = ev => {
+$('lanc-editar-form').onsubmit = async ev => {
   ev.preventDefault();
   if (!editandoLancamento) return;
-  edicaoPendente = {
-    tipo: editandoLancamento.tipo, id: editandoLancamento.id,
+  const edicao = { tipo: editandoLancamento.tipo, id: editandoLancamento.id,
     data: $('ed-data').value, categoria: $('ed-categoria').value,
     descricao: $('ed-descricao').value.trim(), valor: Number($('ed-valor').value),
-    comprovante: $('ed-comprovante').value.trim()
-  };
-  if (!edicaoPendente.valor || edicaoPendente.valor <= 0) { $('ed-resultado').textContent = 'Informe um valor maior que zero.'; return; }
-  $('ed-resumo').innerHTML =
-    '<dt>Tipo</dt><dd>' + (edicaoPendente.tipo === 'despesa' ? 'Despesa' : 'Receita') + ' #' + esc(edicaoPendente.id) + '</dd>' +
-    '<dt>Data</dt><dd>' + esc(isoParaBR(edicaoPendente.data)) + '</dd>' +
-    '<dt>Categoria</dt><dd>' + esc(edicaoPendente.categoria) + '</dd>' +
-    '<dt>Descrição</dt><dd>' + esc(edicaoPendente.descricao) + '</dd>' +
-    '<dt>Valor</dt><dd>' + moedaReal(edicaoPendente.valor) + '</dd>' +
-    '<dt>Comprovante</dt><dd>' + (edicaoPendente.comprovante ? 'Sim' : 'Nenhum') + '</dd>';
-  $('ed-confirmacao').hidden = false;
-  $('ed-confirmacao').scrollIntoView({ behavior: 'smooth', block: 'center' });
-};
-$('ed-voltar').onclick = () => { $('ed-confirmacao').hidden = true; edicaoPendente = null; };
-$('ed-confirmar').onclick = async () => {
-  if (!edicaoPendente) return;
-  $('ed-confirmar').disabled = true;
+    comprovante: $('ed-comprovante').value.trim() };
+  if (!edicao.valor || edicao.valor <= 0) { $('ed-resultado').textContent = 'Informe um valor maior que zero.'; return; }
+  if (edicao.categoria === 'Dízimo' && !edicao.descricao) { $('ed-resultado').textContent = 'Informe o membro/descrição do dízimo.'; return; }
+  // Otimista: corrige na lista na hora e grava em segundo plano.
+  const alvo = editandoLancamento;
+  Object.assign(alvo, { dataISO: edicao.data, data: isoParaBR(edicao.data), categoria: edicao.categoria,
+    descricao: edicao.descricao, valor: edicao.valor, comprovante: edicao.comprovante });
+  $('lanc-editor').hidden = true; editandoLancamento = null;
+  renderizarLancamentos(); mostrarToast('Salvando correção…');
   try {
-    await api('lancamento-editar', { lancamento: edicaoPendente });
-    $('ed-resultado').textContent = 'Alteração gravada.';
-    $('lanc-editor').hidden = true; edicaoPendente = null; editandoLancamento = null;
-    await carregarLancamentos(); await atualizarPainelRelatorios();
-  } catch (e) { $('ed-resultado').textContent = e.message; }
-  finally { $('ed-confirmar').disabled = false; }
+    await api('lancamento-editar', { lancamento: edicao });
+    $('lanc-status').textContent = '✓ Correção gravada.';
+    mostrarToast('✓ Correção gravada.');
+    atualizarPainelRelatorios().catch(() => {});
+  } catch (e) {
+    $('lanc-status').textContent = 'Não gravou a correção: ' + e.message;
+    carregarLancamentos().catch(() => {});
+  }
 };
-async function excluirLancamento(x) {
-  if (!x) return;
-  const ok = await confirmarAcao('Excluir lançamento?',
-    (x.tipo === 'despesa' ? 'Despesa' : 'Receita') + ' de ' + (x.data || isoParaBR(x.dataISO)) + ' — ' + x.descricao + ' — ' + moedaReal(Math.abs(Number(x.valor) || 0)) + '. Esta exclusão fica registrada nos logs.',
-    'Excluir', true);
-  if (!ok) return;
+async function excluirLancamento(x, semConfirmar) {
+  if (!x || x.id == null) return;
+  if (!semConfirmar) {
+    const ok = await confirmarAcao('Excluir lançamento?',
+      (x.tipo === 'despesa' ? 'Despesa' : 'Receita') + ' de ' + (x.data || isoParaBR(x.dataISO)) + ' — ' + x.descricao + ' — ' + moedaReal(Math.abs(Number(x.valor) || 0)) + '.',
+      'Excluir', true);
+    if (!ok) return;
+  }
+  const pos = listaLancamentos.indexOf(x);
+  if (pos >= 0) { listaLancamentos.splice(pos, 1); renderizarLancamentos(); }
+  mostrarToast('Excluindo…');
   try {
     await api('lancamento-excluir', { tipo: x.tipo, id: x.id });
-    $('lanc-status').textContent = 'Lançamento excluído.';
-    await carregarLancamentos(); await atualizarPainelRelatorios();
-  } catch (e) { $('lanc-status').textContent = e.message; }
+    $('lanc-status').textContent = '✓ Lançamento excluído.';
+    mostrarToast('✓ Excluído.');
+    atualizarPainelRelatorios().catch(() => {});
+  } catch (e) {
+    $('lanc-status').textContent = 'Não excluiu: ' + e.message;
+    carregarLancamentos().catch(() => {});
+  }
 }
 
 /* ---------------- Recibos ---------------- */
@@ -1389,13 +1572,15 @@ function renderizarPreviaImportacao() {
   $('imp-confirmar').hidden = false;
   $('imp-linhas').innerHTML = itensImportacao.map((x, i) =>
     '<tr data-imp="' + i + '">' +
-    '<td><input type="checkbox" class="imp-selecionado" checked aria-label="Importar esta linha"></td>' +
+    '<td><input type="checkbox" class="imp-selecionado"' + (x.duplicado ? '' : ' checked') + ' aria-label="Importar esta linha"></td>' +
     '<td><input type="date" class="imp-data" value="' + esc(x.data) + '"></td>' +
     '<td><input type="text" class="imp-descricao" maxlength="200" value="' + esc(x.descricao) + '"></td>' +
     '<td><select class="imp-tipo"><option value="receita"' + (x.tipo === 'receita' ? ' selected' : '') + '>Receita</option>' +
     '<option value="despesa"' + (x.tipo === 'despesa' ? ' selected' : '') + '>Despesa</option></select></td>' +
     '<td><select class="imp-categoria">' + opcoesCategoria(x.tipo, x.categoria) + '</select></td>' +
-    '<td><input type="number" class="imp-valor" inputmode="decimal" min="0.01" step="0.01" value="' + Number(x.valor).toFixed(2) + '"></td></tr>'
+    '<td><select class="imp-membro">' + opcoesMembros(x.membro || '') + '</select></td>' +
+    '<td><input type="number" class="imp-valor" inputmode="decimal" min="0.01" step="0.01" value="' + Number(x.valor).toFixed(2) + '"></td>' +
+    '<td>' + (x.duplicado ? '<span class="selo selo-dup">⚠ já lançado</span><small class="muted">' + esc(x.motivoDuplicidade || '') + '</small>' : '<span class="selo selo-ativo">novo</span>') + '</td></tr>'
   ).join('');
   document.querySelectorAll('#imp-linhas tr').forEach(tr => {
     tr.querySelector('.imp-tipo').onchange = ev => {
@@ -1416,6 +1601,7 @@ function itensSelecionadosImportacao() {
         data: tr.querySelector('.imp-data').value,
         descricao: tr.querySelector('.imp-descricao').value.trim(),
         categoria: tr.querySelector('.imp-categoria').value,
+        membro: tr.querySelector('.imp-membro') ? tr.querySelector('.imp-membro').value : '',
         valor: Math.round((Number(tr.querySelector('.imp-valor').value) || 0) * 100) / 100
       };
       item.hash = hashExtrato(item); // recalcula após edição da prévia
@@ -1454,11 +1640,23 @@ $('imp-arquivo').onchange = async () => {
       throw new Error('Formato não suportado. Envie o extrato em XLSX ou PDF (arquivos .xls antigos precisam ser salvos como .xlsx).');
     }
     if (!itensImportacao.length) throw new Error('Nenhuma linha de lançamento foi reconhecida neste arquivo. Confira se é o extrato certo.');
+    // Sugere membro do dízimo e confere duplicidade contra o já lançado.
+    if (!listaMembros.length) { try { const op = await api('lancar-opcoes'); preencherMembros(op.membros || []); } catch (e) {} }
+    itensImportacao.forEach(x => {
+      x.membro = sugerirMembro(x.descricao, listaMembros);
+      if (x.membro && x.tipo === 'receita') x.categoria = 'Dízimo';
+    });
+    let existentes = [];
+    try { const d = await api('lancamentos', { limite: 500 }); existentes = (d && d.itens) || []; } catch (e) {}
+    itensImportacao = marcarDuplicidades(itensImportacao, existentes);
     const agora = new Date();
     loteImportacao = 'LOTE-' + agora.toISOString().slice(0, 10).replace(/-/g, '') + '-' +
       String(agora.getHours()).padStart(2, '0') + String(agora.getMinutes()).padStart(2, '0') + String(agora.getSeconds()).padStart(2, '0') +
       '-' + Math.random().toString(16).slice(2, 6).toUpperCase();
-    $('imp-status').textContent = itensImportacao.length + ' linha(s) reconhecida(s). Revise tipo, categoria e valores antes de importar — linhas repetidas são ignoradas pelo servidor.';
+    const dup = itensImportacao.filter(x => x.duplicado).length;
+    $('imp-status').textContent = itensImportacao.length + ' linha(s) reconhecida(s) do extrato' +
+      (dup ? ' · ' + dup + ' já lançada(s), desmarcada(s) para não duplicar' : ' · nenhuma duplicidade') +
+      '. Confira categoria/membro e toque em Importar.';
     renderizarPreviaImportacao();
   } catch (e) {
     $('imp-status').textContent = e.message;
@@ -1467,10 +1665,6 @@ $('imp-arquivo').onchange = async () => {
 $('imp-confirmar').onclick = async () => {
   const itens = itensSelecionadosImportacao();
   if (!itens.length) { $('imp-resultado').textContent = 'Selecione pelo menos uma linha válida.'; return; }
-  const ok = await confirmarAcao('Importar extrato?',
-    itens.length + ' lançamento(s) serão enviados no lote ' + loteImportacao + '. Linhas já importadas antes (mesma data, descrição e valor) são ignoradas.',
-    'Importar');
-  if (!ok) return;
   $('imp-confirmar').disabled = true;
   $('imp-confirmar').textContent = 'Importando…';
   try {
@@ -1488,8 +1682,51 @@ $('imp-confirmar').onclick = async () => {
     $('imp-resultado').textContent = e.message; // ex.: trava de escrita — prévia mantida p/ tentar de novo
   } finally {
     $('imp-confirmar').disabled = false;
-    $('imp-confirmar').textContent = 'Revisar e importar selecionados';
+    $('imp-confirmar').textContent = 'Importar selecionados agora';
   }
+};
+
+
+/* ---------------- PDF: relatórios e extrato (imprimir/salvar) ---------------- */
+function imprimirFolha(titulo, corpoHtml) {
+  const folha = '<div class="folha-recibo folha-relatorio">' +
+    '<div class="folha-cabecalho"><img src="logo-ipvp-branca.png" alt="">' +
+    '<div><strong>Igreja Presbiteriana em Várzea do Poço</strong><small>Tesouraria IPVP 2.0 · ' +
+    new Date().toLocaleDateString('pt-BR') + '</small></div></div>' +
+    '<h2>' + esc(titulo) + '</h2>' + corpoHtml + '</div>';
+  $('relatorio-impressao').innerHTML = folha;
+  document.body.classList.add('imprimindo-relatorio');
+  window.print();
+  setTimeout(() => document.body.classList.remove('imprimindo-relatorio'), 600);
+}
+$('rel-pdf').onclick = () => {
+  const rel = dadosRelatorios || {}, rr = rel.resumo || {};
+  const tab = (t, itens) => '<h3>' + t + '</h3><table><thead><tr><th>Categoria</th><th>Total</th></tr></thead><tbody>' +
+    (itens || []).map(x => '<tr><td>' + esc(x.categoria) + '</td><td>' + moedaReal(x.total) + '</td></tr>').join('') + '</tbody></table>';
+  imprimirFolha('Relatório da Tesouraria',
+    '<table><tbody>' +
+    '<tr><td>Saldo do mês passado</td><td>' + moedaReal(rr.saldoAnterior) + '</td></tr>' +
+    '<tr><td>+ Entradas deste mês</td><td>' + moedaReal(rr.entradasMes) + '</td></tr>' +
+    '<tr><td>− Saídas deste mês</td><td>' + moedaReal(rr.saidasMes) + '</td></tr>' +
+    '<tr class="folha-total"><td>= Saldo atual</td><td>' + moedaReal(rr.saldoAtual) + '</td></tr>' +
+    '<tr><td>Dízimos hoje / semana / mês</td><td>' + moedaReal(rr.dizimosHoje) + ' · ' + moedaReal(rr.dizimosSemana) + ' · ' + moedaReal(rr.dizimosMes) + '</td></tr>' +
+    '</tbody></table>' + tab('Receitas por categoria', rel.receitas) + tab('Despesas por categoria', rel.despesas) +
+    '<h3>Mês a mês</h3><table><thead><tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Acumulado</th></tr></thead><tbody>' +
+    (rr.meses || []).map(m => '<tr><td>' + esc(m.mes) + '</td><td>' + moedaReal(m.entradas) + '</td><td>' + moedaReal(m.saidas) + '</td><td>' + moedaReal(m.saldoAcumulado) + '</td></tr>').join('') +
+    '</tbody></table>');
+};
+$('lanc-pdf').onclick = () => {
+  const titulo = $('lanc-titulo').textContent;
+  const rec = listaLancamentos.filter(x => x.tipo === 'receita').reduce((s, x) => s + x.valor, 0);
+  const des = listaLancamentos.filter(x => x.tipo === 'despesa').reduce((s, x) => s + x.valor, 0);
+  imprimirFolha('Extrato — ' + titulo,
+    '<table><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Valor</th></tr></thead><tbody>' +
+    listaLancamentos.map(x => '<tr><td>' + esc(x.data || isoParaBR(x.dataISO)) + '</td><td>' + esc(x.descricao) +
+      '</td><td>' + esc(x.categoria || '') + '</td><td>' + (x.tipo === 'despesa' ? '− ' : '+ ') + moedaReal(x.valor) + '</td></tr>').join('') +
+    '</tbody></table><table><tbody>' +
+    '<tr><td>Total de entradas</td><td>' + moedaReal(rec) + '</td></tr>' +
+    '<tr><td>Total de saídas</td><td>' + moedaReal(des) + '</td></tr>' +
+    '<tr class="folha-total"><td>Saldo do período listado</td><td>' + moedaReal(rec - des) + '</td></tr></tbody></table>');
 };
 
 /* ---------------- Histórico 2026 (relatório; conselho pode ver) ---------------- */
