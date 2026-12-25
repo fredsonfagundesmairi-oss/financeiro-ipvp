@@ -895,11 +895,13 @@ function lancamentos_(req) {
   var tipo = req.tipo ? String(req.tipo) : '';
   if (tipo && tipo !== 'receita' && tipo !== 'despesa') throw new Error('Tipo de lançamento inválido.');
   var busca = normalizarTexto_(req.busca || '');
+  var mesFiltro = /^\d{4}-\d{2}$/.test(String(req.mes || '')) ? String(req.mes) : '';
   var limite = Math.floor(num_(req.limite)) || 100;
   limite = Math.max(1, Math.min(500, limite));
   var itens = [];
   if (tipo !== 'despesa') itens = itens.concat(receitas_());
   if (tipo !== 'receita') itens = itens.concat(despesas_());
+  if (mesFiltro) itens = itens.filter(function (x) { return mesChave_(x.data) === mesFiltro; });
   if (busca) {
     itens = itens.filter(function (x) {
       return normalizarTexto_(x.descricao + ' ' + x.categoria).indexOf(busca) >= 0;
@@ -919,6 +921,7 @@ function lancamentos_(req) {
       // Propriedades do Script e é mesclada aqui.
       comprovante: x.tipo === 'despesa' ? (x.comprovante || '')
         : (props.getProperty('comp_receita_' + x.id) || ''),
+      compromissoId: x.tipo === 'despesa' ? (props.getProperty('compromisso_despesa_' + x.id) || '') : '',
       hashExtrato: x.hashExtrato || '',
       statusLote: x.statusLote || '', idLote: x.idLote || '',
       usuario: x.usuario || ''
@@ -972,6 +975,10 @@ function lancarUm_(sessao, lan, coletorDeltas) {
     } else {
       id = proximoId_('Despesas', 4);
       ss.getSheetByName('Despesas').appendRow([v.data, v.categoria, v.descricao, v.valor, id, comprovante, sessao.nome, '']);
+      // Vínculo com compromisso fixo/parcelado: sem coluna própria, fica
+      // nas Propriedades do Script (como o comprovante de receita).
+      if (lan.compromissoId !== undefined && String(lan.compromissoId).trim() !== '')
+        props.setProperty('compromisso_despesa_' + id, String(lan.compromissoId).trim());
     }
     props.setProperty(chaveProp, String(id));
     var delta = { tipo: v.tipo, data: v.data, categoria: v.categoria, descricao: v.descricao, id: id, valorDelta: v.valor, qtdDelta: 1 };
@@ -1035,6 +1042,11 @@ function lancamentoEditar_(sessao, lan) {
         PropertiesService.getScriptProperties().deleteProperty('comp_receita_' + lan.id);
       }
     }
+    if (v.tipo === 'despesa' && lan.compromissoId !== undefined) {
+      if (String(lan.compromissoId).trim() !== '')
+        PropertiesService.getScriptProperties().setProperty('compromisso_despesa_' + lan.id, String(lan.compromissoId).trim());
+      else PropertiesService.getScriptProperties().deleteProperty('compromisso_despesa_' + lan.id);
+    }
     aplicarDeltasCache_([
       { tipo: v.tipo, data: antigo.data, categoria: antigo.categoria, id: lan.id, valorDelta: -antigo.valor, qtdDelta: 0 },
       { tipo: v.tipo, data: v.data, categoria: v.categoria, descricao: v.descricao, id: lan.id, valorDelta: v.valor, qtdDelta: 0,
@@ -1055,6 +1067,7 @@ function lancamentoExcluir_(sessao, tipo, id) {
     abaSheet_(nomeAba).deleteRow(achado.linha);
     aplicarDeltasCache_([{ tipo: tipo, data: antigoEx.data, categoria: antigoEx.categoria, id: id, valorDelta: -antigoEx.valor, qtdDelta: -1 }]);
     if (tipo === 'receita') PropertiesService.getScriptProperties().deleteProperty('comp_receita_' + id);
+    if (tipo === 'despesa') PropertiesService.getScriptProperties().deleteProperty('compromisso_despesa_' + id);
     return { dados: { tipo: tipo, id: idSaida_(id), excluido: true },
       detalhes: tipo + ' ID ' + id + ' · ' + String(descricao || '') };
   });
@@ -1113,9 +1126,10 @@ function mapaRecibos_(cabecalho) {
     itens: ['itens', 'items', 'itens json', 'detalhes itens'],
     desconto: ['desconto'],
     total: ['total', 'valor total', 'valor'],
-    usuario: ['usuario', 'emitido por', 'responsavel', 'emitente']
+    usuario: ['usuario', 'emitido por', 'responsavel', 'emitente'],
+    enderecoDocumento: ['endereco / documento', 'endereco documento', 'endereco', 'documento', 'cpf', 'cnpj']
   };
-  var posicional = { id: 0, data: 1, beneficiario: 2, detalhe: 3, itens: 4, desconto: 5, total: 6, usuario: 7 };
+  var posicional = { id: 0, data: 1, beneficiario: 2, detalhe: 3, itens: 4, desconto: 5, total: 6, usuario: 7, enderecoDocumento: 8 };
   var normalizado = (cabecalho || []).map(function (c) { return normalizarTexto_(c); });
   var mapa = {};
   Object.keys(sinonimos).forEach(function (campo) {
@@ -1133,7 +1147,10 @@ function itensRecibo_(bruto) {
     var parsed = JSON.parse(s);
     if (Array.isArray(parsed)) {
       return parsed.map(function (i) {
-        return { descricao: String((i && i.descricao) || ''), valor: arredondar2_(i && i.valor) };
+        var qtd = i && i.quantidade !== undefined ? num_(i.quantidade) : 1;
+        var preco = i && i.precoUnitario !== undefined ? arredondar2_(i.precoUnitario) : arredondar2_(i && i.valor);
+        return { descricao: String((i && i.descricao) || ''), quantidade: qtd, precoUnitario: preco,
+          valor: arredondar2_(qtd * preco) };
       });
     }
   } catch (e) { /* texto livre antigo: vira um item só */ }
@@ -1151,6 +1168,7 @@ function recibos_() {
       beneficiario: String(r[mapa.beneficiario] || ''),
       detalhe: String(r[mapa.detalhe] || ''),
       itens: itensRecibo_(r[mapa.itens]),
+      enderecoDocumento: String(r[mapa.enderecoDocumento] || ''),
       desconto: arredondar2_(r[mapa.desconto]),
       total: arredondar2_(r[mapa.total]),
       usuario: String(r[mapa.usuario] || '')
@@ -1164,12 +1182,16 @@ function reciboSalvar_(sessao, recibo) {
     var beneficiario = String(recibo.beneficiario || '').trim();
     if (!beneficiario) throw new Error('Informe o beneficiário do recibo.');
     var itens = (Array.isArray(recibo.itens) ? recibo.itens : []).map(function (i) {
-      return { descricao: String((i && i.descricao) || '').trim(), valor: arredondar2_(i && i.valor) };
+      var qtd = i && i.quantidade !== undefined ? num_(i.quantidade) : 1;
+      var preco = i && i.precoUnitario !== undefined ? arredondar2_(i.precoUnitario) : arredondar2_(i && i.valor);
+      return { descricao: String((i && i.descricao) || '').trim(), quantidade: qtd,
+        precoUnitario: preco, valor: arredondar2_(qtd * preco) };
     }).filter(function (i) { return i.descricao || i.valor; });
     if (!itens.length) throw new Error('Informe ao menos um item do recibo.');
     itens.forEach(function (i) {
       if (!i.descricao) throw new Error('Item do recibo sem descrição.');
-      if (i.valor <= 0) throw new Error('Valor do item deve ser maior que zero.');
+      if (i.quantidade <= 0) throw new Error('Quantidade do item deve ser maior que zero.');
+      if (i.precoUnitario <= 0 || i.valor <= 0) throw new Error('Valor do item deve ser maior que zero.');
     });
     var somaItens = arredondar2_(soma_(itens));
     var desconto = arredondar2_(recibo.desconto);
@@ -1204,6 +1226,11 @@ function reciboSalvar_(sessao, recibo) {
     base[mapa.desconto] = desconto;
     base[mapa.total] = total;
     base[mapa.usuario] = sessao.nome;
+    base[mapa.enderecoDocumento] = String(recibo.enderecoDocumento || '').trim();
+    // Coluna nova do sistema antigo: rotula o cabeçalho se ainda estiver vazio.
+    if (!cabecalho[mapa.enderecoDocumento]) {
+      try { gravarCelula_(sheet, 1, mapa.enderecoDocumento, 'Endereço / Documento'); } catch (e) {}
+    }
     if (linha) gravarLinha_(sheet, linha, base);
     else sheet.appendRow(base);
     return { dados: { id: idSaida_(id), total: total },
