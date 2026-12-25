@@ -29,11 +29,16 @@
  * e a URL tratada como segredo — não compartilhe a URL /exec.
  */
 
-var USUARIOS = {
-  tesoureira: { nome: 'Jucirene Lopes da Silva Cunha', papel: 'tesoureira' },
-  pastor:     { nome: 'Fredson Fagundes Cerqueira',   papel: 'pastor' },
-  conselho:   { nome: 'Conselho IPVP',                papel: 'conselho' }
+var USUARIOS_PADRAO = {
+  tesoureira: { nome: 'Jucirene Lopes da Silva Cunha', papel: 'tesoureira', ativo: true, versaoAuth: 1 },
+  pastor:     { nome: 'Fredson Fagundes Cerqueira',   papel: 'pastor',     ativo: true, versaoAuth: 1 },
+  conselho:   { nome: 'Conselho IPVP',                papel: 'conselho',   ativo: true, versaoAuth: 1 }
 };
+var PAPEIS = ['pastor', 'tesoureira', 'conselho'];
+// Registro dinâmico de usuários (admin do pastor, atualização 32): fica nas
+// Propriedades do Script (usuarios_json), nunca na planilha. Sem registro,
+// valem os três acessos padrão acima. Senhas continuam só como hash+salt
+// (salt_<login>/hash_<login>); a lista devolvida ao app nunca traz hash.
 var SESSAO_MINUTOS = 30;
 var ACESSO_SALVO_DIAS = 30; // token longo revogável, renovado a cada uso
 var ESCRITA_ATIVADA = true; // TRAVA 1: ativada na planilha nova 2027 por autorização do Pr. Fredson (2026-12-24)
@@ -80,11 +85,14 @@ function definirSenhasNaInstalacao() {
     conselho:   'TROCAR-NA-INSTALACAO-3'
   };
   var props = PropertiesService.getScriptProperties();
+  var anteriores = usuarios_();
+  var registro = {};
   Object.keys(senhas).forEach(function (u) {
-    var salt = Utilities.getUuid();
-    props.setProperty('salt_' + u, salt);
-    props.setProperty('hash_' + u, hash_(salt + ':' + senhas[u]));
+    definirSenhaUsuario_(u, senhas[u]);
+    registro[u] = { nome: USUARIOS_PADRAO[u].nome, papel: USUARIOS_PADRAO[u].papel,
+      ativo: true, versaoAuth: ((anteriores[u] || {}).versaoAuth || 1) + 1 };
   });
+  props.setProperty('usuarios_json', JSON.stringify(registro));
   revogarTodosAcessosSalvos_(); // trocar senha derruba acessos salvos antigos
   Logger.log('Senhas definidas. Agora apague as senhas desta função e salve.');
 }
@@ -92,6 +100,196 @@ function definirSenhasNaInstalacao() {
 function hash_(texto) {
   var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, texto, Utilities.Charset.UTF_8);
   return bytes.map(function (b) { return ('0' + (b & 0xff).toString(16)).slice(-2); }).join('');
+}
+
+function usuarios_() {
+  var bruto = PropertiesService.getScriptProperties().getProperty('usuarios_json');
+  if (!bruto) return JSON.parse(JSON.stringify(USUARIOS_PADRAO));
+  try {
+    var mapa = JSON.parse(bruto);
+    return (mapa && typeof mapa === 'object') ? mapa : {};
+  } catch (e) { return {}; }
+}
+function salvarUsuarios_(mapa) {
+  PropertiesService.getScriptProperties().setProperty('usuarios_json', JSON.stringify(mapa));
+}
+function normalizarLogin_(v) { return String(v == null ? '' : v).trim().toLowerCase(); }
+function comparacaoSegura_(a, b) {
+  a = String(a || ''); b = String(b || '');
+  var dif = a.length ^ b.length;
+  for (var i = 0; i < Math.max(a.length, b.length); i++) {
+    dif |= (a.charCodeAt(i % Math.max(1, a.length)) || 0) ^ (b.charCodeAt(i % Math.max(1, b.length)) || 0);
+  }
+  return dif === 0;
+}
+// Hash de senha v2: SHA-256 iterado (2000 voltas) com salt único por usuário.
+// O formato antigo (hash único) continua aceito no login e é atualizado
+// automaticamente para v2 no primeiro acesso correto.
+var SENHA_ITERACOES = 2000;
+function hashSenha_(salt, senha, iteracoes) {
+  var h = hash_(salt + ':' + senha);
+  for (var i = 1; i < iteracoes; i++) h = hash_(h + ':' + salt);
+  return h;
+}
+function definirSenhaUsuario_(login, senha) {
+  var props = PropertiesService.getScriptProperties();
+  var salt = Utilities.getUuid() + Utilities.getUuid();
+  props.setProperty('salt_' + login, salt);
+  props.setProperty('hash_' + login,
+    'v2$' + SENHA_ITERACOES + '$' + hashSenha_(salt, String(senha), SENHA_ITERACOES));
+}
+function verificarSenhaUsuario_(login, senha) {
+  var props = PropertiesService.getScriptProperties();
+  var salt = props.getProperty('salt_' + login);
+  var esperado = props.getProperty('hash_' + login);
+  if (!salt || !esperado) return false;
+  senha = String(senha == null ? '' : senha);
+  if (esperado.indexOf('v2$') === 0) {
+    var partes = esperado.split('$');
+    var iter = Math.min(20000, Math.max(1, parseInt(partes[1], 10) || SENHA_ITERACOES));
+    return comparacaoSegura_(hashSenha_(salt, senha, iter), partes[2] || '');
+  }
+  return comparacaoSegura_(hash_(salt + ':' + senha), esperado);
+}
+function validarSenhaNova_(login, senha) {
+  senha = String(senha == null ? '' : senha);
+  if (senha.length < 8) throw new Error('A senha nova precisa ter pelo menos 8 caracteres.');
+  if (senha.length > 128) throw new Error('A senha nova é longa demais (máximo de 128 caracteres).');
+  if (!/[A-Za-zÀ-ÿ]/.test(senha) || !/[0-9]/.test(senha)) {
+    throw new Error('A senha nova precisa ter letras e números.');
+  }
+  if (senha.toLowerCase() === login) throw new Error('A senha não pode ser igual ao login.');
+}
+function revogarAcessosSalvosDoUsuario_(login) {
+  var props = PropertiesService.getScriptProperties();
+  props.getKeys().forEach(function (k) {
+    if (k.indexOf('acesso_') !== 0) return;
+    try {
+      var sessao = JSON.parse(props.getProperty(k) || '{}');
+      if (sessao.usuario === login) props.deleteProperty(k);
+    } catch (e) {}
+  });
+}
+function registrarAdmin_(sessao, acao, detalhes) {
+  try {
+    var abaLogs = planilha_().getSheetByName('Logs');
+    if (abaLogs) anexarLinha_(abaLogs, [new Date(), sessao.nome, acao, detalhes]);
+  } catch (e) { /* auditoria não pode travar a administração */ }
+}
+function confirmarSenhaPastor_(sessao, senhaAtual) {
+  if (!senhaAtual || !verificarSenhaUsuario_(sessao.usuario, senhaAtual)) {
+    loginRegistrarFalha_(sessao.usuario);
+    Utilities.sleep(800);
+    throw new Error('Confirme com a sua senha atual de pastor para administrar usuários.');
+  }
+  loginLimparFalhas_(sessao.usuario);
+}
+function contarPastoresAtivos_(mapa) {
+  return Object.keys(mapa).filter(function (k) {
+    return mapa[k] && mapa[k].papel === 'pastor' && mapa[k].ativo !== false;
+  }).length;
+}
+function usuariosListar_(sessao) {
+  var mapa = usuarios_();
+  var props = PropertiesService.getScriptProperties();
+  var itens = Object.keys(mapa).sort().map(function (login) {
+    var u = mapa[login] || {};
+    return { usuario: login, nome: String(u.nome || login), papel: u.papel,
+      ativo: u.ativo !== false, temSenha: !!props.getProperty('hash_' + login),
+      ehVoce: login === sessao.usuario };
+  });
+  return { itens: itens, papeis: PAPEIS.slice() };
+}
+function usuarioSalvar_(sessao, req) {
+  confirmarSenhaPastor_(sessao, req.senhaAtual);
+  var original = normalizarLogin_(req.usuarioOriginal);
+  var login = normalizarLogin_(req.usuario);
+  var nome = String(req.nome == null ? '' : req.nome).trim().replace(/\s+/g, ' ');
+  var papel = String(req.papel || '');
+  var ativo = req.ativo !== false;
+  var senhaNova = req.senhaNova == null ? '' : String(req.senhaNova);
+  if (!/^[a-z0-9._-]{3,30}$/.test(login)) {
+    throw new Error('Login inválido: use de 3 a 30 letras minúsculas, números, ponto, hífen ou sublinhado.');
+  }
+  if (nome.length < 2 || nome.length > 80) throw new Error('Informe o nome (de 2 a 80 caracteres).');
+  if (PAPEIS.indexOf(papel) < 0) throw new Error('Perfil inválido.');
+  if (senhaNova) validarSenhaNova_(login, senhaNova);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var mapa = usuarios_();
+    var existente = original ? mapa[original] : null;
+    if (original && !existente) throw new Error('Usuário não encontrado. Atualize a lista e tente de novo.');
+    if (!original && mapa[login]) throw new Error('Já existe um usuário com este login.');
+    if (original && login !== original && mapa[login]) throw new Error('Já existe um usuário com este login.');
+    if (!original && !senhaNova) throw new Error('Informe a senha do novo usuário.');
+    var ehVoce = original && original === sessao.usuario;
+    if (ehVoce && login !== original) throw new Error('Você não pode trocar o seu próprio login. Crie outro pastor, entre com ele e altere depois.');
+    if (ehVoce && (papel !== 'pastor' || !ativo)) throw new Error('Você não pode rebaixar nem desativar o seu próprio acesso de pastor.');
+    if (existente && existente.papel === 'pastor' && existente.ativo !== false &&
+        (papel !== 'pastor' || !ativo) && contarPastoresAtivos_(mapa) <= 1) {
+      throw new Error('Este é o único pastor ativo. Crie outro pastor antes de alterar este acesso.');
+    }
+    var props = PropertiesService.getScriptProperties();
+    var agora = new Date().toISOString();
+    var anterior = existente || {};
+    var mudouAcesso = !existente || login !== original || papel !== anterior.papel ||
+      ativo !== (anterior.ativo !== false) || !!senhaNova;
+    if (original && login !== original) {
+      // Troca de login: move hash/salt (a senha continua a mesma, salvo
+      // se uma nova foi informada) e derruba os acessos salvos antigos.
+      if (!senhaNova) {
+        var saltAntigo = props.getProperty('salt_' + original);
+        var hashAntigo = props.getProperty('hash_' + original);
+        if (saltAntigo) props.setProperty('salt_' + login, saltAntigo);
+        if (hashAntigo) props.setProperty('hash_' + login, hashAntigo);
+      }
+      props.deleteProperty('salt_' + original);
+      props.deleteProperty('hash_' + original);
+      delete mapa[original];
+      revogarAcessosSalvosDoUsuario_(original);
+      loginLimparFalhas_(original);
+    }
+    if (senhaNova) definirSenhaUsuario_(login, senhaNova);
+    mapa[login] = { nome: nome, papel: papel, ativo: ativo,
+      versaoAuth: (anterior.versaoAuth || 1) + (mudouAcesso && existente ? 1 : 0),
+      criadoEm: anterior.criadoEm || agora, atualizadoEm: agora };
+    salvarUsuarios_(mapa);
+    if (mudouAcesso) revogarAcessosSalvosDoUsuario_(login);
+    registrarAdmin_(sessao, existente ? 'Usuário alterado' : 'Usuário criado',
+      login + ' · ' + nome + ' · perfil ' + papel + (ativo ? ' · ativo' : ' · desativado') +
+      (senhaNova ? ' · senha redefinida' : '') +
+      (original && login !== original ? ' · login anterior: ' + original : ''));
+    return { usuario: login, nome: nome, papel: papel, ativo: ativo,
+      // Trocar a própria senha derruba as sessões (inclusive esta):
+      // o app pede login de novo com a senha nova.
+      relogar: !!(ehVoce && senhaNova), itens: usuariosListar_(sessao).itens };
+  } finally { lock.releaseLock(); }
+}
+function usuarioExcluir_(sessao, req) {
+  confirmarSenhaPastor_(sessao, req.senhaAtual);
+  var login = normalizarLogin_(req.usuario);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var mapa = usuarios_();
+    var existente = mapa[login];
+    if (!existente) throw new Error('Usuário não encontrado. Atualize a lista e tente de novo.');
+    if (login === sessao.usuario) throw new Error('Você não pode excluir o seu próprio acesso. Desative os outros ou crie outro pastor antes.');
+    if (existente.papel === 'pastor' && existente.ativo !== false && contarPastoresAtivos_(mapa) <= 1) {
+      throw new Error('Este é o único pastor ativo e não pode ser excluído.');
+    }
+    var props = PropertiesService.getScriptProperties();
+    delete mapa[login];
+    salvarUsuarios_(mapa);
+    props.deleteProperty('salt_' + login);
+    props.deleteProperty('hash_' + login);
+    revogarAcessosSalvosDoUsuario_(login);
+    loginLimparFalhas_(login);
+    registrarAdmin_(sessao, 'Usuário excluído',
+      login + ' · ' + String(existente.nome || '') + ' · perfil ' + existente.papel);
+    return { usuario: login, excluido: true, itens: usuariosListar_(sessao).itens };
+  } finally { lock.releaseLock(); }
 }
 
 function doPost(e) {
@@ -110,6 +308,11 @@ function doPost(e) {
       case 'relatorio-email': return json_({ ok: true, dados: relatorioEmail_(sessao, req) });
       // Saldo de abertura: SOMENTE pastor (prévia e confirmação).
       case 'saldo-abertura-2026': exigir_(sessao, ['pastor']); return json_({ ok: true, dados: saldoAbertura2026_(sessao, req) });
+      // Administração de usuários/senhas/perfis: SOMENTE pastor, com
+      // confirmação da senha atual a cada alteração (servidor barra o resto).
+      case 'usuarios-listar': exigir_(sessao, ['pastor']); return json_({ ok: true, dados: usuariosListar_(sessao) });
+      case 'usuario-salvar': exigir_(sessao, ['pastor']); return json_({ ok: true, dados: usuarioSalvar_(sessao, req) });
+      case 'usuario-excluir': exigir_(sessao, ['pastor']); return json_({ ok: true, dados: usuarioExcluir_(sessao, req) });
       // Todo o resto: tesoureira e pastor (servidor barra o conselho).
       case 'dizimos':      exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: dizimos_() });
       case 'compromissos': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: compromissos_() });
@@ -165,23 +368,27 @@ function loginLimparFalhas_(usuario) {
   try { CacheService.getScriptCache().remove('login_falhas_' + hash_(String(usuario || ''))); } catch (e) {}
 }
 function login_(usuario, senha, salvar) {
+  usuario = normalizarLogin_(usuario);
   var estadoLogin = loginFalhas_(usuario);
   if (estadoLogin.bloqueadoAte && estadoLogin.bloqueadoAte > Date.now()) {
     var minutos = Math.max(1, Math.ceil((estadoLogin.bloqueadoAte - Date.now()) / 60000));
     throw new Error('Muitas tentativas de senha. Aguarde ' + minutos + ' minuto(s) e tente novamente.');
   }
-  var u = USUARIOS[usuario];
+  var u = usuarios_()[usuario];
   var props = PropertiesService.getScriptProperties();
-  var salt = props.getProperty('salt_' + usuario);
-  var esperado = props.getProperty('hash_' + usuario);
-  if (!u || !salt || !esperado || hash_(salt + ':' + senha) !== esperado) {
+  if (!u || u.ativo === false || PAPEIS.indexOf(u.papel) < 0 ||
+      !verificarSenhaUsuario_(usuario, senha)) {
     loginRegistrarFalha_(usuario);
     Utilities.sleep(800); // freio simples contra tentativa repetida
     throw new Error('Usuário ou senha incorretos.');
   }
   loginLimparFalhas_(usuario);
+  // Migra hash antigo (único) para o formato iterado v2, sem trocar a senha.
+  var hashAtual = props.getProperty('hash_' + usuario) || '';
+  if (hashAtual.indexOf('v2$') !== 0) definirSenhaUsuario_(usuario, senha);
   var token = Utilities.getUuid() + Utilities.getUuid();
-  var sessao = { usuario: usuario, papel: u.papel, nome: u.nome };
+  var sessao = { usuario: usuario, papel: u.papel, nome: u.nome,
+    versaoAuth: u.versaoAuth || 1 };
   if (salvar) {
     // Acesso salvo: o aparelho guarda só este token (nunca a senha).
     // No servidor fica apenas o hash do token, com validade renovável.
@@ -195,10 +402,23 @@ function login_(usuario, senha, salvar) {
   return { token: token, papel: u.papel, nome: u.nome, salvo: !!salvar };
 }
 
+// A sessão vale só enquanto o usuário existir, estiver ativo e a versão
+// de autenticação for a mesma: trocar senha/perfil, desativar ou excluir
+// derruba na hora as sessões abertas e os acessos salvos daquele usuário.
+function conferirSessaoAtual_(sessao) {
+  var u = usuarios_()[sessao.usuario];
+  if (!u || u.ativo === false || PAPEIS.indexOf(u.papel) < 0 ||
+      (sessao.versaoAuth || 1) !== (u.versaoAuth || 1)) {
+    throw new Error('Sessão expirada. Entre novamente.');
+  }
+  sessao.papel = u.papel;
+  sessao.nome = u.nome;
+  return sessao;
+}
 function validarToken_(token) {
   if (!token) throw new Error('Sessão expirada. Entre novamente.');
   var bruto = CacheService.getScriptCache().get('sessao_' + token);
-  if (bruto) return JSON.parse(bruto);
+  if (bruto) return conferirSessaoAtual_(JSON.parse(bruto));
   // Acesso salvo neste aparelho (token longo revogável).
   var props = PropertiesService.getScriptProperties();
   var chave = 'acesso_' + hash_(token);
@@ -209,6 +429,7 @@ function validarToken_(token) {
     props.deleteProperty(chave);
     throw new Error('Acesso salvo expirado. Entre novamente.');
   }
+  sessao = conferirSessaoAtual_(sessao);
   // Renova a validade no uso (no máximo uma gravação por dia).
   var novaValidade = Date.now() + ACESSO_SALVO_DIAS * 24 * 60 * 60 * 1000;
   if (sessao.expira < novaValidade - 24 * 60 * 60 * 1000) {
