@@ -338,6 +338,9 @@ function doPost(e) {
       case 'compromisso-excluir': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: compromissoExcluir_(sessao, req.id) });
       case 'lembretes-status': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: lembretesStatus_() });
       case 'lembretes-instalar': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: lembretesInstalar_(sessao) });
+      case 'backup-status': exigir_(sessao, ['pastor']); return json_({ ok: true, dados: backupStatus_() });
+      case 'backup-instalar': exigir_(sessao, ['pastor']); return json_({ ok: true, dados: backupInstalar_(sessao) });
+      case 'backup-agora': exigir_(sessao, ['pastor']); return json_({ ok: true, dados: backupAgora_(sessao) });
       case 'logs': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: logs_() });
       case 'extrato-importar': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: extratoImportar_(sessao, req.lote || {}) });
       default: throw new Error('Ação desconhecida.');
@@ -954,7 +957,7 @@ function painel_(sessao) {
     cache: { fonte: calc.fonte, atualizadoEm: calc.atualizadoEm, sincronizadoEm: calc.sincronizadoEm }
   };
   // Conselho: servidor NÃO envia dados de lançamento, só totais/relatórios.
-  if (sessao.papel !== 'conselho') base.ultimos = calc.agg.ultimos || [];
+  if (sessao.papel !== 'conselho') { base.ultimos = calc.agg.ultimos || []; garantirBackupDiario_(); }
   return base;
 }
 
@@ -2062,6 +2065,86 @@ function compromissoSalvar_(sessao, comp) {
         (lembreteAtivo ? ' · lembrete 1 dia antes às ' + lembreteHora : '') + (ativo ? '' : ' · inativo') };
   });
 }
+
+// ---------- Backup diário (atualização 35) ----------
+// Cada lançamento já grava direto na planilha Google (Drive) na hora;
+// além disso, às 23h (America/Bahia) uma cópia completa da planilha é
+// salva em "Tesouraria IPVP 2.0 — Backups/BKP_AUTO_AAAA-MM-DD".
+// Mesmo dia não duplica; retenção de 90 dias (mais antigos vão à lixeira).
+var PASTA_BACKUPS = 'Tesouraria IPVP 2.0 — Backups';
+var BACKUP_HANDLER = 'backupDiarioTesouraria';
+var BACKUP_HORA = 23;
+var BACKUP_RETENCAO_DIAS = 90;
+function gatilhosBackup_() {
+  try { return ScriptApp.getProjectTriggers().filter(function (t) {
+    return t.getHandlerFunction && t.getHandlerFunction() === BACKUP_HANDLER; }); }
+  catch (e) { return []; }
+}
+function instalarGatilhoBackup_() {
+  var existentes = gatilhosBackup_();
+  if (existentes.length) return { instalado: true, jaExistia: true, quantidade: existentes.length };
+  ScriptApp.newTrigger(BACKUP_HANDLER).timeBased().atHour(BACKUP_HORA)
+    .nearMinute(0).everyDays(1).inTimezone('America/Bahia').create();
+  return { instalado: true, jaExistia: false, quantidade: 1 };
+}
+function garantirBackupDiario_() {
+  try {
+    var props = PropertiesService.getScriptProperties();
+    if (props.getProperty('backup_diario_instalado') === 'sim') return;
+    instalarGatilhoBackup_();
+    props.setProperty('backup_diario_instalado', 'sim');
+  } catch (e) { /* sem permissão de gatilho: status mostra e pastor ativa */ }
+}
+function pastaBackups_() {
+  var it = DriveApp.getFoldersByName(PASTA_BACKUPS);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(PASTA_BACKUPS);
+}
+function nomeBackup_(data) {
+  return 'BKP_AUTO_' + Utilities.formatDate(data || new Date(), 'America/Bahia', 'yyyy-MM-dd');
+}
+function executarBackup_(data) {
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var nome = nomeBackup_(data), pasta = pastaBackups_();
+    var existentes = pasta.getFilesByName(nome);
+    if (existentes.hasNext()) {
+      var f = existentes.next();
+      return { nome: nome, jaExistia: true, id: f.getId(), url: f.getUrl(), pasta: PASTA_BACKUPS };
+    }
+    var copia = DriveApp.getFileById(PLANILHA_ID).makeCopy(nome, pasta);
+    // Retenção: apaga (lixeira) backups automáticos com mais de 90 dias.
+    var limite = Date.now() - BACKUP_RETENCAO_DIAS * 86400000, arquivos = pasta.getFiles();
+    while (arquivos.hasNext()) {
+      var arq = arquivos.next();
+      if (/^BKP_AUTO_\d{4}-\d{2}-\d{2}$/.test(arq.getName()) && arq.getDateCreated().getTime() < limite) arq.setTrashed(true);
+    }
+    PropertiesService.getScriptProperties().setProperty('backup_ultimo',
+      JSON.stringify({ nome: nome, em: new Date().toISOString(), id: copia.getId() }));
+    return { nome: nome, jaExistia: false, id: copia.getId(), url: copia.getUrl(), pasta: PASTA_BACKUPS };
+  } finally { lock.releaseLock(); }
+}
+function backupDiarioTesouraria() { return executarBackup_(new Date()); }
+function backupStatus_() {
+  var ultimo = null;
+  try { ultimo = JSON.parse(PropertiesService.getScriptProperties().getProperty('backup_ultimo') || 'null'); } catch (e) {}
+  return { gatilhoInstalado: gatilhosBackup_().length > 0, hora: BACKUP_HORA,
+    fuso: 'America/Bahia', pasta: PASTA_BACKUPS, retencaoDias: BACKUP_RETENCAO_DIAS, ultimo: ultimo };
+}
+function backupInstalar_(sessao) {
+  return escrita_(sessao, 'Backup diário ativado', function () {
+    var g = instalarGatilhoBackup_();
+    PropertiesService.getScriptProperties().setProperty('backup_diario_instalado', 'sim');
+    return { dados: backupStatus_(), detalhes: 'Gatilho diário 23h ' + (g.jaExistia ? 'já existia' : 'instalado') };
+  });
+}
+function backupAgora_(sessao) {
+  return escrita_(sessao, 'Backup manual', function () {
+    var b = executarBackup_(new Date());
+    return { dados: { backup: b, status: backupStatus_() },
+      detalhes: b.nome + (b.jaExistia ? ' já existia' : ' criado') };
+  });
+}
+
 // ---------- Lembretes de pagamentos (1 dia antes) ----------
 // Gatilho de hora em hora no Apps Script: na hora programada de cada
 // compromisso ativo, envia e-mail (MailApp) avisando que vence AMANHÃ.
