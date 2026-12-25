@@ -7,11 +7,11 @@
 <meta name="application-name" content="Tesouraria IPVP 2.0">
 <meta name="apple-mobile-web-app-title" content="Tesouraria">
 <title>Tesouraria IPVP 2.0 — Versão 2.0 · 2027</title>
-<link rel="manifest" href="manifest.webmanifest?v=20261224-tesouraria2-8">
-<link rel="apple-touch-icon" href="icone-180.png?v=20261224-tesouraria2-8">
-<link rel="icon" href="icone-192.png?v=20261224-tesouraria2-8">
+<link rel="manifest" href="manifest.webmanifest?v=20261224-tesouraria2-10">
+<link rel="apple-touch-icon" href="icone-180.png?v=20261224-tesouraria2-10">
+<link rel="icon" href="icone-192.png?v=20261224-tesouraria2-10">
 <script>try{var t=localStorage.getItem('tesouraria2-tema');if(t==='escuro')document.documentElement.dataset.tema='escuro';}catch(e){}</script>
-<link rel="stylesheet" href="styles.css?v=20261224-tesouraria2-8">
+<link rel="stylesheet" href="styles.css?v=20261224-tesouraria2-10">
 </head>
 <body>
 <header class="topo">
@@ -65,10 +65,14 @@
   </section>
 
   <section id="painel" hidden>
-    <div class="cartao destaque"><div class="cabecalho-cartao"><small>Saldo (receitas − despesas)</small><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div><h2 id="saldo">R$ ••••</h2><p id="resumo" class="muted">Valores ocultos</p></div>
+    <div class="cartao destaque"><div class="cabecalho-cartao"><small>Saldo atual (já com o mês anterior)</small><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div><h2 id="saldo">R$ ••••</h2><p id="resumo" class="muted">Valores ocultos</p></div>
     <div class="grade">
       <div class="cartao"><small>Receitas no mês</small><strong id="rec-mes">R$ ••••</strong></div>
       <div class="cartao"><small>Despesas no mês</small><strong id="des-mes">R$ ••••</strong></div>
+    </div>
+    <div class="saldos-destaque">
+      <div class="saldo-mini"><small>Saldo só deste mês</small><strong id="saldo-mes">R$ ••••</strong><small class="muted">entradas − saídas do mês</small></div>
+      <div class="saldo-mini"><small>Saldo com o mês anterior</small><strong id="saldo-com-anterior">R$ ••••</strong><small class="muted">mês passado + este mês</small></div>
     </div>
     <div class="cartao conta-mes"><h3>Conta do mês</h3><dl id="conta-mes"></dl>
       <div class="acoes-rapidas">
@@ -76,7 +80,14 @@
         <button type="button" class="secundario" data-atalho="importar">⇪ Importar extrato Sicoob (PDF)</button>
       </div></div>
     <button type="button" class="cartao atalho-destaque" data-abrir-historico="painel"><span aria-hidden="true">▦</span><span><strong>Histórico 2026</strong><small>Entradas, saídas e saldo do ano — por categoria e mês a mês</small></span><span aria-hidden="true">›</span></button>
-    <div class="cartao grafico-cartao"><h3>Receitas × despesas — últimos 12 meses</h3><div id="painel-grafico-meses" class="grafico"></div></div>
+    <div class="cartao"><div class="cabecalho-cartao"><h3>Entradas × saídas</h3>
+      <label>Período <select id="painel-filtro"><option value="">Ano todo</option></select></label></div>
+      <div class="saldos-destaque">
+        <div class="saldo-mini"><small>Total de entradas</small><strong id="painel-total-entradas" class="valor-rec">R$ ••••</strong><small class="muted" id="painel-periodo-entradas">ano todo</small></div>
+        <div class="saldo-mini"><small>Total de saídas</small><strong id="painel-total-saidas" class="valor-des">R$ ••••</strong><small class="muted" id="painel-periodo-saidas">ano todo</small></div>
+      </div>
+      <p id="painel-conta-rapida" class="conta-rapida"></p>
+      <div id="painel-grafico-meses" class="grafico"></div></div>
     <div class="cartao grafico-cartao"><h3>Por categoria</h3><div id="painel-grafico-categorias" class="grafico"></div></div>
     <div class="cartao"><h3>Últimos lançamentos</h3><ul id="ultimos" class="lista"></ul></div>
   </section>
@@ -111,7 +122,9 @@
     <div class="cartao"><div class="cabecalho-cartao"><h2>Relatórios</h2><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div>
       <div class="grafico" id="rel-grafico-meses"></div>
       <div class="grafico" id="rel-grafico-categorias"></div>
-      <div id="rel-resumo"></div><div id="rel-conteudo"></div><button id="rel-pdf" class="primario" type="button">Imprimir / salvar relatório em PDF</button>
+      <label>Mês do relatório <select id="rel-mes"></select></label>
+      <div id="rel-conta-rapida" class="conta-rapida" role="status"></div>
+      <div id="rel-resumo"></div><div id="rel-conteudo"></div><p id="rel-cache-info" class="muted"></p><button id="sincronizar-ano-rel" class="secundario" type="button">↻ Sincronizar ano todo</button><button id="rel-pdf" class="primario" type="button">Imprimir / salvar relatório em PDF</button><button id="rel-pdf-conselho" class="secundario" type="button">Extrato Conselho / Conselho Fiscal (sem dizimistas) — PDF</button><button id="rel-pdf-pnob" class="secundario" type="button">Extrato anual Presbitério (PNOB) — PDF</button>
     </div>
   </section>
 
@@ -356,6 +369,10 @@
         <button type="button" data-atalho="importar"><span>⇪</span><strong>Importar extrato Sicoob</strong><small>PDF do banco, sem duplicar</small></button>
         <button type="button" data-atalho="logs"><span>≡</span><strong>Registros</strong><small>Quem fez o quê (logs)</small></button>
       </div>
+      <div class="sincronizar-caixa"><button type="button" id="sincronizar-ano" class="primario">↻ Sincronizar ano todo</button>
+      <p class="muted">Recalcula todos os meses a partir dos lançamentos e guarda o resultado. No dia a dia não precisa: cada lançamento já ajusta só o mês dele, na hora.</p>
+      <div id="sincronizar-progresso" class="sincronizar-progresso" hidden><div id="sincronizar-barra"></div></div>
+      <p id="sincronizar-status" role="status"></p><p id="cache-info" class="muted"></p></div>
       <p id="mais-conselho" class="aviso-inline" hidden>Acesso do Conselho: somente relatórios (incluindo o Histórico 2026).</p>
       <button id="sair" class="secundario">Sair</button>
     </div>
@@ -384,6 +401,6 @@
   <button data-tela="relatorios" id="nav-relatorios" hidden><span>▦</span>Relatórios</button>
   <button data-tela="mais"><span>•••</span>Mais</button>
 </nav>
-<script src="app.js?v=20261224-tesouraria2-8"></script>
+<script src="app.js?v=20261224-tesouraria2-10"></script>
 </body>
 </html>

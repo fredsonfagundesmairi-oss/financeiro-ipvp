@@ -354,3 +354,17 @@ button.atalho-destaque{border:2px solid #c9a24b}
 #relatorio-impressao{display:none}
 @media(min-width:768px){.acoes-lancar,.acoes-rapidas{grid-template-columns:1fr 1fr}.toast{left:auto;right:32px;bottom:32px;max-width:480px}}
 @media print{body.imprimindo-relatorio #recibo-impressao{display:none!important}body.imprimindo-relatorio #relatorio-impressao{display:block}.folha-relatorio table{width:100%}}
+
+.sincronizar-caixa{margin:14px 0;padding:14px;border-radius:18px;background:var(--vidro,rgba(255,255,255,.08));backdrop-filter:blur(14px)}
+.sincronizar-progresso{height:10px;border-radius:99px;overflow:hidden;background:rgba(127,127,127,.25);margin:10px 0}
+#sincronizar-barra{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#c9a227,#e7c65a);transition:width .35s ease}
+.saldos-destaque{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.saldos-destaque .saldo-mini{padding:12px;border-radius:16px;background:var(--vidro,rgba(255,255,255,.08));backdrop-filter:blur(14px)}
+.saldos-destaque .saldo-mini strong{display:block;font-size:1.25rem}
+@media(max-width:520px){.saldos-destaque{grid-template-columns:1fr 1fr}}
+
+.conta-rapida{margin:12px 0;padding:14px;border-radius:18px;font-size:1.05rem;line-height:1.55;background:var(--vidro,rgba(255,255,255,.08));backdrop-filter:blur(14px);border:1px solid rgba(201,162,39,.45)}
+.conta-rapida strong{font-size:1.15rem}
+
+.pdf-grafico{margin:8px 0 16px}.pdf-barra{display:grid;grid-template-columns:150px 330px 110px;gap:8px;align-items:center;margin:4px 0;font-size:.9rem}.pdf-barra svg{max-width:100%}
+@media print{.pdf-barra{grid-template-columns:130px 300px 100px}.folha-relatorio h3{break-after:avoid}.folha-relatorio table{break-inside:auto}}

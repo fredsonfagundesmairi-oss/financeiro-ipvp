@@ -523,7 +523,35 @@ const Puro = (() => {
         categoria: SALDO_ABERTURA_2026.categoria, descricao: SALDO_ABERTURA_2026.descricao } };
   }
 
-  return { CATEGORIAS, esc, moedaReal, semAcento, parseValorBR, dataParaISO, isoParaBR,
+  /* Conta rápida do mês escolhido (relatório/PDF):
+     Saldo de novembro R$ 500 + Entradas dezembro R$ 15.000
+     − Saídas dezembro R$ 15.300 = Saldo atual R$ 200.
+     Usa só os meses guardados (resumo.meses), sem recalcular nada. */
+  const NOMES_MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+  function nomeMesChave(chave) {
+    const m = String(chave || '').match(/^(\d{4})-(\d{2})$/);
+    return m ? NOMES_MESES[Number(m[2]) - 1] + ' de ' + m[1] : String(chave || '');
+  }
+  function contaRapidaMes(resumo, chaveEscolhida) {
+    const meses = ((resumo && resumo.meses) || []).slice().sort((a, b) => String(a.mes).localeCompare(String(b.mes)));
+    if (!meses.length) return null;
+    let idx = meses.findIndex(m => m.mes === chaveEscolhida);
+    if (idx < 0) idx = meses.length - 1;
+    const atual = meses[idx];
+    const anterior = idx > 0 ? meses[idx - 1] : null;
+    const saldoAnterior = anterior ? arredondar2(anterior.saldoAcumulado) : 0;
+    const entradas = arredondar2(atual.entradas), saidas = arredondar2(atual.saidas);
+    const saldoAtual = arredondar2(saldoAnterior + entradas - saidas);
+    const nomeAtual = nomeMesChave(atual.mes);
+    const nomeAnterior = anterior ? nomeMesChave(anterior.mes) : 'antes de ' + nomeAtual;
+    return { mes: atual.mes, nomeMes: nomeAtual, nomeMesAnterior: nomeAnterior,
+      saldoAnterior, entradas, saidas, saldoMes: arredondar2(entradas - saidas), saldoAtual,
+      texto: 'Saldo de ' + nomeAnterior + ' ' + moedaReal(saldoAnterior) +
+        ' + Entradas de ' + nomeAtual + ' ' + moedaReal(entradas) +
+        ' − Saídas de ' + nomeAtual + ' ' + moedaReal(saidas) +
+        ' = Saldo atual ' + moedaReal(saldoAtual) };
+  }
+  return { CATEGORIAS, esc, moedaReal, semAcento, parseValorBR, dataParaISO, isoParaBR, contaRapidaMes, nomeMesChave,
     valorPorExtenso, sugerirCategoria, sugerirMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens,
     unzipEntradas, parseSharedStrings, parsePlanilhaXml, lerXlsx,
     decodificarPdfString, decodificarPdfHex, extrairTextoConteudoPdf, extrairTextoPdf,
@@ -535,7 +563,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Puro;
 if (typeof document !== 'undefined') {
 const { CATEGORIAS, esc, moedaReal, semAcento, parseValorBR, dataParaISO, isoParaBR,
   valorPorExtenso, sugerirMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens, lerXlsx, extrairTextoPdf,
-  MESES_HISTORICO, filtrarHistorico, SALDO_ABERTURA_2026, validarSaldoAbertura } = Puro;
+  MESES_HISTORICO, filtrarHistorico, SALDO_ABERTURA_2026, validarSaldoAbertura, contaRapidaMes, nomeMesChave } = Puro;
 const $ = id => document.getElementById(id);
 // Acesso salvo: guarda só o token revogável do aparelho, nunca a senha.
 // Nenhum dado financeiro vai para cache/localStorage: só token, URL do
@@ -627,10 +655,10 @@ function demoResumo() {
   const rec = demo.lancamentos.filter(x=>x.tipo==='receita'), des = demo.lancamentos.filter(x=>x.tipo==='despesa');
   const diz = rec.filter(x=>x.categoria==='Dízimo');
   const entradasMes = demoSoma(rec), saidasMes = demoSoma(des);
-  return { saldoAnterior: 0, entradasMes, saidasMes, saldoAtual: entradasMes-saidasMes,
+  return { saldoAnterior: 0, entradasMes, saidasMes, saldoMes: entradasMes-saidasMes, saldoAtual: entradasMes-saidasMes,
     receitasTotal: entradasMes, despesasTotal: saidasMes,
     dizimosHoje: 0, dizimosSemana: demoSoma(diz), dizimosMes: demoSoma(diz),
-    meses: [{ mes:'2027-01', entradas:entradasMes, saidas:saidasMes, saldoMes:entradasMes-saidasMes, saldoAcumulado:entradasMes-saidasMes }] };
+    meses: [{ mes:'2027-01', entradas:entradasMes, saidas:saidasMes, saldoMes:entradasMes-saidasMes, saldoAcumulado:entradasMes-saidasMes, recCat:Object.fromEntries(demoPorCategoria('receita').map(x=>[x.categoria,x.total])), desCat:Object.fromEntries(demoPorCategoria('despesa').map(x=>[x.categoria,x.total])) }] };
 }
 function demoLog(acao, detalhes) {
   demo.logs.unshift({ data: new Date().toLocaleString('pt-BR'), usuario: DEMO_NOMES[papel] || 'Demonstração', acao, detalhes: detalhes || '' });
@@ -649,6 +677,7 @@ async function apiDemo(acao, extra = {}) {
       ultimos: demo.lancamentos.slice().sort((a, b) => b.dataISO.localeCompare(a.dataISO)).slice(0, 8),
       escritaAtivada: true, ambiente: 'demonstração', graficos: demoGraficos(), resumo: demoResumo() };
     case 'relatorios': return { receitas: demoPorCategoria('receita'), despesas: demoPorCategoria('despesa'), graficos: demoGraficos(), resumo: demoResumo() };
+    case 'sincronizar-ano': demoExigir(); return { sincronizado: true, meses: 1, lancamentos: demo.lancamentos.length, duracaoMs: 120, atualizadoEm: new Date().toISOString(), resumo: demoResumo() };
     case 'dizimos': demoExigir(); return rec.filter(x => x.categoria === 'Dízimo')
       .sort((a, b) => b.dataISO.localeCompare(a.dataISO)).map(x => ({ data: x.data, descricao: x.descricao, valor: x.valor }));
     case 'lancar-opcoes': demoExigir(); return { categorias: CATEGORIAS, membros: demo.membros.slice(), escritaAtivada: true };
@@ -889,15 +918,52 @@ function renderizar() {
     $('saldo').textContent = moeda(p.saldo);
     $('resumo').textContent = valoresVisiveis ? 'Receitas ' + moeda(p.receitasTotal) + ' · Despesas ' + moeda(p.despesasTotal) : 'Valores ocultos';
     $('rec-mes').textContent = moeda(p.receitasMes); $('des-mes').textContent = moeda(p.despesasMes);
+    const r0 = p.resumo || {};
+    if ($('saldo-mes')) $('saldo-mes').textContent = moeda(r0.saldoMes ?? ((r0.entradasMes||0)-(r0.saidasMes||0)));
+    if ($('saldo-com-anterior')) $('saldo-com-anterior').textContent = moeda(r0.saldoAtual ?? p.saldo);
+    if ($('cache-info') && p.cache) $('cache-info').textContent = 'Cálculos guardados' + (p.cache.atualizadoEm ? ' · atualizados em ' + new Date(p.cache.atualizadoEm).toLocaleString('pt-BR') : '') + (p.cache.fonte === 'cache' ? ' · leitura rápida, sem recalcular o ano' : '');
     const r = p.resumo || {};
     $('conta-mes').innerHTML =
       '<dt>Saldo do mês passado</dt><dd>' + moeda(r.saldoAnterior) + '</dd>' +
       '<dt>+ Entradas deste mês</dt><dd class="valor-rec">' + moeda(r.entradasMes) + '</dd>' +
       '<dt>− Saídas deste mês</dt><dd class="valor-des">' + moeda(r.saidasMes) + '</dd>' +
+      '<dt>= Saldo só deste mês</dt><dd><strong>' + moeda(r.saldoMes ?? ((r.entradasMes||0)-(r.saidasMes||0))) + '</strong></dd>' +
       '<dt>= Saldo atual</dt><dd>' + moeda(r.saldoAtual) + '</dd>' +
       '<dt>Dízimos hoje / semana / mês</dt><dd>' + moeda(r.dizimosHoje) + ' · ' + moeda(r.dizimosSemana) + ' · ' + moeda(r.dizimosMes) + '</dd>';
-    $('painel-grafico-meses').innerHTML = graficoMesesSvg(p.graficos);
-    $('painel-grafico-categorias').innerHTML = graficosHtml(p.graficos) || '<p class="muted">Sem dados por categoria.</p>';
+    // Tela inicial: filtro ano todo ou mês, gráficos e totais do período
+    const filtro = $('painel-filtro');
+    const mesesP = ((p.resumo && p.resumo.meses) || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes)));
+    if (filtro) {
+      const escolhidoF = filtro.value && mesesP.some(m=>m.mes===filtro.value) ? filtro.value : '';
+      filtro.innerHTML = '<option value="">Ano todo</option>' + mesesP.map(m=>'<option value="'+esc(m.mes)+'"'+(m.mes===escolhidoF?' selected':'')+'>'+esc(nomeMesChave(m.mes))+'</option>').join('');
+      filtro.onchange = () => renderizar();
+      const sel = escolhidoF ? mesesP.filter(m=>m.mes===escolhidoF) : mesesP;
+      const totE = sel.reduce((s,m)=>s+(Number(m.entradas)||0),0);
+      const totS = sel.reduce((s,m)=>s+(Number(m.saidas)||0),0);
+      const rotuloPeriodo = escolhidoF ? nomeMesChave(escolhidoF) : 'ano todo';
+      $('painel-total-entradas').textContent = moeda(totE);
+      $('painel-total-saidas').textContent = moeda(totS);
+      $('painel-periodo-entradas').textContent = rotuloPeriodo;
+      $('painel-periodo-saidas').textContent = rotuloPeriodo;
+      const contaP = contaRapidaMes(p.resumo, escolhidoF || (mesesP.length ? mesesP[mesesP.length-1].mes : ''));
+      $('painel-conta-rapida').innerHTML = contaP
+        ? '<strong>Conta rápida:</strong> Saldo de ' + esc(contaP.nomeMesAnterior) + ' ' + moeda(contaP.saldoAnterior) +
+          ' + Entradas de ' + esc(contaP.nomeMes) + ' ' + moeda(contaP.entradas) +
+          ' − Saídas de ' + esc(contaP.nomeMes) + ' ' + moeda(contaP.saidas) +
+          ' = Saldo atual <strong>' + moeda(contaP.saldoAtual) + '</strong>'
+        : '';
+      const nomesCurtos = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+      const grafSel = { meses: sel.map(m=>({ rotulo: nomesCurtos[Number(m.mes.slice(5,7))-1]+'/'+m.mes.slice(2,4), receitas:m.entradas, despesas:m.saidas })) };
+      $('painel-grafico-meses').innerHTML = graficoMesesSvg(grafSel);
+      const somaCats = campo => { const mapa={}; sel.forEach(m=>Object.entries(m[campo]||{}).forEach(([c,v])=>{mapa[c]=Math.round(((mapa[c]||0)+v)*100)/100;}));
+        return Object.keys(mapa).sort().map(categoria=>({categoria,total:mapa[categoria]})); };
+      const catsSel = sel.some(m=>m.recCat || m.desCat)
+        ? { receitasCategoria: somaCats('recCat'), despesasCategoria: somaCats('desCat') }
+        : p.graficos;
+      $('painel-grafico-categorias').innerHTML = graficosHtml(catsSel) || '<p class="muted">Sem dados por categoria.</p>';
+    } else {
+      $('painel-grafico-meses').innerHTML = graficoMesesSvg(p.graficos);
+    }
     $('ultimos').innerHTML = (p.ultimos || []).map(x =>
       '<li><button type="button" class="linha-botao" data-ultimo-tipo="' + esc(x.tipo || '') + '" data-ultimo-id="' + esc(x.id ?? '') + '">' +
       '<span>' + esc(x.data) + ' · ' + esc(x.descricao) + (x.categoria ? ' <small class="muted">(' + esc(x.categoria) + ')</small>' : '') + '</span>' +
@@ -913,17 +979,32 @@ function renderizar() {
   }
   const rel = dadosRelatorios;
   if (rel) {
+    if ($('rel-cache-info') && rel.cache) $('rel-cache-info').textContent = 'Cálculos guardados' + (rel.cache.atualizadoEm ? ' · atualizados em ' + new Date(rel.cache.atualizadoEm).toLocaleString('pt-BR') : '');
     $('rel-grafico-meses').innerHTML = '<h3>Receitas × despesas — últimos 12 meses</h3>' + graficoMesesSvg(rel.graficos);
     $('rel-grafico-categorias').innerHTML = graficosHtml(rel.graficos);
     const tabela = (titulo, itens) => '<h3>' + titulo + '</h3><table><thead><tr><th>Categoria</th><th>Total</th></tr></thead><tbody>' +
       (itens || []).map(x => '<tr><td>' + esc(x.categoria) + '</td><td><b>' + moeda(x.total) + '</b></td></tr>').join('') + '</tbody></table>';
     $('rel-conteudo').innerHTML = tabela('Receitas por categoria', rel.receitas) + tabela('Despesas por categoria', rel.despesas);
     const rr = rel.resumo || {};
+    const selMes = $('rel-mes');
+    if (selMes) {
+      const mesesRel = (rr.meses || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes)));
+      const escolhido = selMes.value && mesesRel.some(m=>m.mes===selMes.value) ? selMes.value : (mesesRel.length ? mesesRel[mesesRel.length-1].mes : '');
+      selMes.innerHTML = mesesRel.map(m=>'<option value="'+esc(m.mes)+'"'+(m.mes===escolhido?' selected':'')+'>'+esc(nomeMesChave(m.mes))+'</option>').join('');
+      selMes.onchange = () => renderizar();
+      const conta = contaRapidaMes(rr, escolhido);
+      $('rel-conta-rapida').innerHTML = conta
+        ? (valoresVisiveis
+          ? '<strong>Conta rápida — ' + esc(conta.nomeMes) + '</strong><br>Saldo de ' + esc(conta.nomeMesAnterior) + ' <strong>' + moeda(conta.saldoAnterior) + '</strong> + Entradas de ' + esc(conta.nomeMes) + ' <strong>' + moeda(conta.entradas) + '</strong> − Saídas de ' + esc(conta.nomeMes) + ' <strong>' + moeda(conta.saidas) + '</strong> = Saldo atual <strong>' + moeda(conta.saldoAtual) + '</strong>'
+          : '<strong>Conta rápida — ' + esc(conta.nomeMes) + '</strong><br>Saldo de ' + esc(conta.nomeMesAnterior) + ' ' + moeda(conta.saldoAnterior) + ' + Entradas ' + moeda(conta.entradas) + ' − Saídas ' + moeda(conta.saidas) + ' = Saldo atual ' + moeda(conta.saldoAtual) + ' <small class="muted">(toque no olho para mostrar)</small>')
+        : 'Sem meses lançados ainda.';
+    }
     $('rel-resumo').innerHTML = '<h3>Resumo conferido</h3><dl class="resumo-dl">' +
       '<dt>Saldo do mês passado</dt><dd>' + moeda(rr.saldoAnterior) + '</dd>' +
       '<dt>Entradas do mês</dt><dd>' + moeda(rr.entradasMes) + '</dd>' +
       '<dt>Saídas do mês</dt><dd>' + moeda(rr.saidasMes) + '</dd>' +
-      '<dt>Saldo atual</dt><dd>' + moeda(rr.saldoAtual) + '</dd>' +
+      '<dt>Saldo só deste mês</dt><dd><strong>' + moeda(rr.saldoMes ?? ((rr.entradasMes||0)-(rr.saidasMes||0))) + '</strong></dd>' +
+      '<dt>Saldo atual (com mês anterior)</dt><dd><strong>' + moeda(rr.saldoAtual) + '</strong></dd>' +
       '<dt>Total de entradas</dt><dd>' + moeda(rr.receitasTotal) + '</dd>' +
       '<dt>Total de saídas</dt><dd>' + moeda(rr.despesasTotal) + '</dd></dl>' +
       '<h3>Mês a mês (saldo acumulado)</h3><div class="tabela-wrap"><table><thead><tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Saldo do mês</th><th>Acumulado</th></tr></thead><tbody>' +
@@ -962,11 +1043,91 @@ $('salvar-backend').onclick = () => {
 // Não exibir a URL configurada na tela; o campo serve só para uma troca futura.
 $('backend').value = '';
 
-async function atualizarPainelRelatorios() {
-  if (!ehConselho()) dadosPainel = await api('painel');
-  dadosRelatorios = await api('relatorios');
+
+/* Cache de cálculos no aparelho (memória): painel/relatórios ficam
+   guardados; lançar ajusta os totais na hora, sem pedir recálculo ao
+   servidor. "Sincronizar ano todo" força o recálculo completo. */
+let cacheCalculosEm = 0;
+function aplicarDeltaLocal(tipo, dataISO, categoria, valorDelta) {
+  const hoje = new Date();
+  const chaveAtual = hoje.getFullYear() + '-' + String(hoje.getMonth() + 1).padStart(2, '0');
+  const chave = String(dataISO || '').slice(0, 7);
+  const sinal = tipo === 'despesa' ? -1 : 1;
+  [dadosPainel, dadosRelatorios].forEach(d => {
+    if (!d || !d.resumo) return;
+    const r = d.resumo;
+    if (tipo === 'receita') r.receitasTotal = Math.round((r.receitasTotal + valorDelta) * 100) / 100;
+    else r.despesasTotal = Math.round((r.despesasTotal + valorDelta) * 100) / 100;
+    if (chave < chaveAtual) r.saldoAnterior = Math.round((r.saldoAnterior + sinal * valorDelta) * 100) / 100;
+    if (chave === chaveAtual) {
+      if (tipo === 'receita') r.entradasMes = Math.round((r.entradasMes + valorDelta) * 100) / 100;
+      else r.saidasMes = Math.round((r.saidasMes + valorDelta) * 100) / 100;
+      r.saldoMes = Math.round((r.entradasMes - r.saidasMes) * 100) / 100;
+      if (tipo === 'receita' && categoria === 'Dízimo') {
+        r.dizimosMes = Math.round((r.dizimosMes + valorDelta) * 100) / 100;
+        if (dataISO === hoje.toISOString().slice(0, 10)) r.dizimosHoje = Math.round((r.dizimosHoje + valorDelta) * 100) / 100;
+      }
+    }
+    r.saldoAtual = Math.round((r.saldoAnterior + r.entradasMes - r.saidasMes) * 100) / 100;
+    const m = (r.meses || []).find(x => x.mes === chave);
+    if (m) {
+      if (tipo === 'receita') m.entradas = Math.round((m.entradas + valorDelta) * 100) / 100;
+      else m.saidas = Math.round((m.saidas + valorDelta) * 100) / 100;
+      m.saldoMes = Math.round((m.entradas - m.saidas) * 100) / 100;
+    }
+    let acc = 0; (r.meses || []).forEach(x => { acc = Math.round((acc + x.saldoMes) * 100) / 100; x.saldoAcumulado = acc; });
+  });
+  if (dadosPainel) {
+    dadosPainel.saldo = dadosPainel.resumo.saldoAtual;
+    dadosPainel.receitasTotal = dadosPainel.resumo.receitasTotal;
+    dadosPainel.despesasTotal = dadosPainel.resumo.despesasTotal;
+    dadosPainel.receitasMes = dadosPainel.resumo.entradasMes;
+    dadosPainel.despesasMes = dadosPainel.resumo.saidasMes;
+  }
+  cacheCalculosEm = Date.now();
   renderizar();
 }
+async function sincronizarAnoTodo() {
+  const botoes = [$('sincronizar-ano'), $('sincronizar-ano-rel')].filter(Boolean);
+  const caixa = $('sincronizar-progresso'), barra = $('sincronizar-barra'), status = $('sincronizar-status');
+  botoes.forEach(b => { b.disabled = true; b.textContent = 'Sincronizando…'; });
+  if (caixa) caixa.hidden = false;
+  let pct = 8;
+  if (barra) barra.style.width = pct + '%';
+  if (status) status.textContent = 'Recalculando todos os meses a partir dos lançamentos…';
+  const timer = setInterval(() => { pct = Math.min(92, pct + 7); if (barra) barra.style.width = pct + '%'; }, 350);
+  try {
+    const d = await api('sincronizar-ano');
+    clearInterval(timer);
+    if (barra) barra.style.width = '100%';
+    await atualizarPainelRelatorios(true);
+    const msg = '✓ Sincronizado: ' + (d.lancamentos ?? 0) + ' lançamento(s) em ' + (d.meses ?? 0) +
+      ' mês(es)' + (d.duracaoMs != null ? ' em ' + Math.max(1, Math.round(d.duracaoMs / 100) / 10) + 's' : '') + '. Cálculos guardados.';
+    if (status) status.textContent = msg;
+    mostrarToast(msg);
+  } catch (e) {
+    clearInterval(timer);
+    if (status) status.textContent = 'Não sincronizou: ' + e.message;
+  } finally {
+    botoes.forEach(b => { b.disabled = false; b.textContent = '↻ Sincronizar ano todo'; });
+    setTimeout(() => { if (caixa) caixa.hidden = true; if (barra) barra.style.width = '0'; }, 900);
+  }
+}
+
+async function atualizarPainelRelatorios(forcar) {
+  if (!forcar && dadosPainel && Date.now() - cacheCalculosEm < 60000) { renderizar(); return; }
+  if (ehConselho()) { dadosRelatorios = await api('relatorios'); }
+  else {
+    dadosPainel = await api('painel');
+    // Painel já traz categorias/gráficos/resumo: sem segunda chamada.
+    dadosRelatorios = { receitas: dadosPainel.receitas, despesas: dadosPainel.despesas,
+      graficos: dadosPainel.graficos, resumo: dadosPainel.resumo, cache: dadosPainel.cache };
+  }
+  cacheCalculosEm = Date.now();
+  renderizar();
+}
+if ($('sincronizar-ano')) $('sincronizar-ano').onclick = sincronizarAnoTodo;
+if ($('sincronizar-ano-rel')) $('sincronizar-ano-rel').onclick = sincronizarAnoTodo;
 async function carregar() {
   valoresVisiveis = false; // sempre oculto ao abrir/entrar, mesmo com sessão salva
   if (ehConselho()) {
@@ -993,7 +1154,8 @@ async function carregar() {
   document.querySelector('.barra').classList.remove('barra-conselho');
   $('lancar-aviso').hidden = !!p.escritaAtivada;
   renderizar(); mostrar('painel');
-  dadosRelatorios = await api('relatorios'); renderizar();
+  dadosRelatorios = { receitas: p.receitas, despesas: p.despesas, graficos: p.graficos, resumo: p.resumo, cache: p.cache };
+  cacheCalculosEm = Date.now(); renderizar();
   try { const op = await api('lancar-opcoes'); preencherMembros(op.membros || []); } catch (e) {}
   try { dadosDizimos = await api('dizimos'); renderizar(); } catch (e) {}
 }
@@ -1147,8 +1309,10 @@ async function gravarRecentes(itens) {
       ? '✓ Gravado: ' + itens.filter(x => x.estado === 'gravado').map(x => x.descricao + ' ' + moedaReal(x.valor)).join(' · ')
       : 'Não gravou: ' + (itens[0].erro || 'erro no servidor.');
     renderizarRecentes();
-    atualizarPainelRelatorios().catch(() => {});
-    api('dizimos').then(dz => { dadosDizimos = dz; renderizar(); }).catch(() => {});
+    // Instantâneo: ajusta só os totais guardados, sem recálculo no servidor.
+    itens.filter(x => x.estado === 'gravado').forEach(x => aplicarDeltaLocal(x.tipo, x.dataISO, x.categoria, x.valor));
+    if (dadosDizimos) itens.filter(x => x.estado === 'gravado' && x.categoria === 'Dízimo')
+      .forEach(x => dadosDizimos.unshift({ data: isoParaBR(x.dataISO), descricao: x.descricao, valor: x.valor }));
   } catch (e) {
     // Backend antigo sem lancar-lote: cai para um a um (mesmas chaves).
     if (itens.length > 1 && /desconhecida/i.test(e.message)) {
@@ -1282,6 +1446,7 @@ $('lanc-editar-form').onsubmit = async ev => {
   if (edicao.categoria === 'Dízimo' && !edicao.descricao) { $('ed-resultado').textContent = 'Informe o membro/descrição do dízimo.'; return; }
   // Otimista: corrige na lista na hora e grava em segundo plano.
   const alvo = editandoLancamento;
+  const antesEdicao = { dataISO: alvo.dataISO, categoria: alvo.categoria, valor: Number(alvo.valor) || 0 };
   Object.assign(alvo, { dataISO: edicao.data, data: isoParaBR(edicao.data), categoria: edicao.categoria,
     descricao: edicao.descricao, valor: edicao.valor, comprovante: edicao.comprovante });
   $('lanc-editor').hidden = true; editandoLancamento = null;
@@ -1290,7 +1455,8 @@ $('lanc-editar-form').onsubmit = async ev => {
     await api('lancamento-editar', { lancamento: edicao });
     $('lanc-status').textContent = '✓ Correção gravada.';
     mostrarToast('✓ Correção gravada.');
-    atualizarPainelRelatorios().catch(() => {});
+    aplicarDeltaLocal(edicao.tipo, antesEdicao.dataISO, antesEdicao.categoria, -antesEdicao.valor);
+    aplicarDeltaLocal(edicao.tipo, edicao.data, edicao.categoria, edicao.valor);
   } catch (e) {
     $('lanc-status').textContent = 'Não gravou a correção: ' + e.message;
     carregarLancamentos().catch(() => {});
@@ -1311,7 +1477,7 @@ async function excluirLancamento(x, semConfirmar) {
     await api('lancamento-excluir', { tipo: x.tipo, id: x.id });
     $('lanc-status').textContent = '✓ Lançamento excluído.';
     mostrarToast('✓ Excluído.');
-    atualizarPainelRelatorios().catch(() => {});
+    aplicarDeltaLocal(x.tipo, x.dataISO || dataParaISO(x.data), x.categoria, -(Number(x.valor) || 0));
   } catch (e) {
     $('lanc-status').textContent = 'Não excluiu: ' + e.message;
     carregarLancamentos().catch(() => {});
@@ -1677,7 +1843,7 @@ $('imp-confirmar').onclick = async () => {
     document.querySelector('.imp-tabela-wrap').style.display = 'none';
     $('imp-confirmar').hidden = true;
     $('imp-previa').hidden = false; // mantém só o resultado visível
-    await atualizarPainelRelatorios();
+    await atualizarPainelRelatorios(true); // leitura do cache do servidor, sem recalcular o ano
   } catch (e) {
     $('imp-resultado').textContent = e.message; // ex.: trava de escrita — prévia mantida p/ tentar de novo
   } finally {
@@ -1686,6 +1852,19 @@ $('imp-confirmar').onclick = async () => {
   }
 };
 
+
+
+/* Gráficos SVG para PDF (sem biblioteca) */
+function graficoBarrasPdf(titulo, itens, cor){
+  const max=Math.max(1,...(itens||[]).map(x=>Math.abs(x.total||x.valor||0)));
+  const barras=(itens||[]).map(x=>{const v=x.total||x.valor||0;const w=Math.max(2,Math.round(Math.abs(v)/max*320));
+    return '<div class="pdf-barra"><span>'+esc(x.categoria||x.mes||'')+'</span><svg width="330" height="16"><rect width="'+w+'" height="14" rx="4" fill="'+cor+'"/></svg><strong>'+moedaReal(v)+'</strong></div>';}).join('');
+  return '<h3>'+esc(titulo)+'</h3><div class="pdf-grafico">'+(barras||'<p>Sem dados.</p>')+'</div>';
+}
+function graficoMesesPdf(meses){
+  const itens=(meses||[]).flatMap(m=>[{categoria:m.mes+' entradas',total:m.entradas},{categoria:m.mes+' saídas',total:m.saidas}]);
+  return graficoBarrasPdf('Entradas e saídas mês a mês',itens,'#123a5c');
+}
 
 /* ---------------- PDF: relatórios e extrato (imprimir/salvar) ---------------- */
 function imprimirFolha(titulo, corpoHtml) {
@@ -1703,14 +1882,23 @@ $('rel-pdf').onclick = () => {
   const rel = dadosRelatorios || {}, rr = rel.resumo || {};
   const tab = (t, itens) => '<h3>' + t + '</h3><table><thead><tr><th>Categoria</th><th>Total</th></tr></thead><tbody>' +
     (itens || []).map(x => '<tr><td>' + esc(x.categoria) + '</td><td>' + moedaReal(x.total) + '</td></tr>').join('') + '</tbody></table>';
-  imprimirFolha('Relatório da Tesouraria',
+  const contaPdf = contaRapidaMes(rr, $('rel-mes') ? $('rel-mes').value : '');
+  imprimirFolha('Relatório da Tesouraria' + (contaPdf ? ' — ' + contaPdf.nomeMes : ''),
+    (contaPdf ? '<h3>Conta rápida do mês</h3><p style="font-size:1.1rem;line-height:1.6"><strong>' + esc(contaPdf.texto) + '</strong></p>' +
+      '<table><tbody>' +
+      '<tr><td>Saldo de ' + esc(contaPdf.nomeMesAnterior) + '</td><td>' + moedaReal(contaPdf.saldoAnterior) + '</td></tr>' +
+      '<tr><td>+ Entradas de ' + esc(contaPdf.nomeMes) + '</td><td>' + moedaReal(contaPdf.entradas) + '</td></tr>' +
+      '<tr><td>− Saídas de ' + esc(contaPdf.nomeMes) + '</td><td>' + moedaReal(contaPdf.saidas) + '</td></tr>' +
+      '<tr><td>Saldo só de ' + esc(contaPdf.nomeMes) + '</td><td>' + moedaReal(contaPdf.saldoMes) + '</td></tr>' +
+      '<tr class="folha-total"><td>= Saldo atual</td><td>' + moedaReal(contaPdf.saldoAtual) + '</td></tr>' +
+      '</tbody></table>' : '') +
     '<table><tbody>' +
     '<tr><td>Saldo do mês passado</td><td>' + moedaReal(rr.saldoAnterior) + '</td></tr>' +
     '<tr><td>+ Entradas deste mês</td><td>' + moedaReal(rr.entradasMes) + '</td></tr>' +
     '<tr><td>− Saídas deste mês</td><td>' + moedaReal(rr.saidasMes) + '</td></tr>' +
     '<tr class="folha-total"><td>= Saldo atual</td><td>' + moedaReal(rr.saldoAtual) + '</td></tr>' +
     '<tr><td>Dízimos hoje / semana / mês</td><td>' + moedaReal(rr.dizimosHoje) + ' · ' + moedaReal(rr.dizimosSemana) + ' · ' + moedaReal(rr.dizimosMes) + '</td></tr>' +
-    '</tbody></table>' + tab('Receitas por categoria', rel.receitas) + tab('Despesas por categoria', rel.despesas) +
+    '</tbody></table>' + tab('Receitas por categoria', rel.receitas) + graficoBarrasPdf('Gráfico — Receitas por categoria',rel.receitas,'#1b7a4d') + tab('Despesas por categoria', rel.despesas) + graficoBarrasPdf('Gráfico — Despesas por categoria',rel.despesas,'#b03a2e') + graficoMesesPdf(rr.meses) +
     '<h3>Mês a mês</h3><table><thead><tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Acumulado</th></tr></thead><tbody>' +
     (rr.meses || []).map(m => '<tr><td>' + esc(m.mes) + '</td><td>' + moedaReal(m.entradas) + '</td><td>' + moedaReal(m.saidas) + '</td><td>' + moedaReal(m.saldoAcumulado) + '</td></tr>').join('') +
     '</tbody></table>');
@@ -1727,6 +1915,43 @@ $('lanc-pdf').onclick = () => {
     '<tr><td>Total de entradas</td><td>' + moedaReal(rec) + '</td></tr>' +
     '<tr><td>Total de saídas</td><td>' + moedaReal(des) + '</td></tr>' +
     '<tr class="folha-total"><td>Saldo do período listado</td><td>' + moedaReal(rec - des) + '</td></tr></tbody></table>');
+};
+
+
+/* Extrato Conselho/Conselho Fiscal: só agregados, SEM nomes de dizimistas nem entradas individuais */
+const btnConselho=document.getElementById('rel-pdf-conselho');
+if(btnConselho) btnConselho.onclick=()=>{
+  const rel=dadosRelatorios||{}, rr=rel.resumo||{};
+  const conta=contaRapidaMes(rr, $('rel-mes')?$('rel-mes').value:'');
+  const tab=(t,itens)=>'<h3>'+t+'</h3><table><thead><tr><th>Categoria</th><th>Total</th></tr></thead><tbody>'+(itens||[]).map(x=>'<tr><td>'+esc(x.categoria)+'</td><td>'+moedaReal(x.total)+'</td></tr>').join('')+'</tbody></table>';
+  imprimirFolha('Extrato para o Conselho / Conselho Fiscal'+(conta?' — '+conta.nomeMes:''),
+    '<p><em>Documento agregado por categoria e mês. Não contém nomes de dizimistas nem lançamentos individuais de entrada.</em></p>'+
+    (conta?'<h3>Conta rápida do mês</h3><p style="font-size:1.1rem"><strong>'+esc(conta.texto)+'</strong></p>':'')+
+    tab('Entradas por categoria',rel.receitas)+graficoBarrasPdf('Gráfico — Entradas por categoria',rel.receitas,'#1b7a4d')+
+    tab('Saídas por categoria',rel.despesas)+graficoBarrasPdf('Gráfico — Saídas por categoria',rel.despesas,'#b03a2e')+
+    graficoMesesPdf(rr.meses)+
+    '<h3>Mês a mês</h3><table><thead><tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Saldo acumulado</th></tr></thead><tbody>'+
+    (rr.meses||[]).map(m=>'<tr><td>'+esc(m.mes)+'</td><td>'+moedaReal(m.entradas)+'</td><td>'+moedaReal(m.saidas)+'</td><td>'+moedaReal(m.saldoAcumulado)+'</td></tr>').join('')+'</tbody></table>'+
+    '<div class="folha-assinatura"><span></span>Tesouraria IPVP</div>');
+};
+/* Extrato anual Presbitério/PNOB: estrutura pronta; modelo oficial será ajustado ao arquivo que Fredson subir */
+const btnPnob=document.getElementById('rel-pdf-pnob');
+if(btnPnob) btnPnob.onclick=()=>{
+  const rel=dadosRelatorios||{}, rr=rel.resumo||{};
+  const soma=itens=>(itens||[]).reduce((a,x)=>a+(x.total||0),0);
+  const tab=(t,itens)=>'<h3>'+t+'</h3><table><thead><tr><th>Categoria</th><th>Total anual</th></tr></thead><tbody>'+(itens||[]).map(x=>'<tr><td>'+esc(x.categoria)+'</td><td>'+moedaReal(x.total)+'</td></tr>').join('')+
+    '<tr class="folha-total"><td>Total</td><td>'+moedaReal(soma(itens))+'</td></tr></tbody></table>';
+  imprimirFolha('Extrato Anual — Presbitério (PNOB)',
+    '<p><em>Modelo PNOB salvo no aplicativo. Ao receber o arquivo oficial do Presbitério, a formatação será ajustada para imprimir igual ao modelo.</em></p>'+
+    '<table><tbody><tr><td>Total de entradas do ano</td><td>'+moedaReal(soma(rel.receitas))+'</td></tr>'+
+    '<tr><td>Total de saídas do ano</td><td>'+moedaReal(soma(rel.despesas))+'</td></tr>'+
+    '<tr class="folha-total"><td>Saldo</td><td>'+moedaReal(soma(rel.receitas)-soma(rel.despesas))+'</td></tr></tbody></table>'+
+    tab('Receitas por categoria',rel.receitas)+graficoBarrasPdf('Gráfico — Receitas',rel.receitas,'#1b7a4d')+
+    tab('Despesas por categoria',rel.despesas)+graficoBarrasPdf('Gráfico — Despesas',rel.despesas,'#b03a2e')+
+    graficoMesesPdf(rr.meses)+
+    '<h3>Mês a mês</h3><table><thead><tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Acumulado</th></tr></thead><tbody>'+
+    (rr.meses||[]).map(m=>'<tr><td>'+esc(m.mes)+'</td><td>'+moedaReal(m.entradas)+'</td><td>'+moedaReal(m.saidas)+'</td><td>'+moedaReal(m.saldoAcumulado)+'</td></tr>').join('')+'</tbody></table>'+
+    '<div class="folha-assinatura"><span></span>Pastor / Tesouraria — IPVP</div>');
 };
 
 /* ---------------- Histórico 2026 (relatório; conselho pode ver) ---------------- */
