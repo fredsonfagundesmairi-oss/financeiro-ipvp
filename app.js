@@ -728,9 +728,10 @@ let token = (acessoSalvo && acessoSalvo.token) || sessionStorage.getItem('tesour
 let papel = (acessoSalvo && acessoSalvo.papel) || sessionStorage.getItem('tesouraria2-papel') || '';
 let nomeUsuario = (acessoSalvo && acessoSalvo.nome) || '';
 function apagarAcessoSalvo() { localStorage.removeItem('tesouraria2-acesso-salvo'); sessionStorage.removeItem('tesouraria2-token'); sessionStorage.removeItem('tesouraria2-papel'); }
-// Privacidade como nos bancos: valores sempre nascem ocultos a cada
-// abertura/entrada. Esta preferência NÃO é salva em nenhum armazenamento.
-let valoresVisiveis = false;
+// Valores livres/visíveis ao abrir e entrar (inclusive acesso salvo).
+// Só ocultam quando a pessoa toca no olho; sair/voltar não altera.
+// Esta preferência NÃO é salva em nenhum armazenamento.
+let valoresVisiveis = true;
 let dadosPainel = null, dadosRelatorios = null, dadosDizimos = null;
 let dadosHistorico = null, origemHistorico = 'mais';
 let dadosSaldoAbertura = null, enviandoSaldoAbertura = false;
@@ -951,7 +952,7 @@ async function apiDemo(acao, extra = {}) {
 async function entrarDemonstracao(papelDemo) {
   modoDemo = true; demo = demoEstadoInicial();
   papel = papelDemo || 'pastor'; nomeUsuario = DEMO_NOMES[papel]; token = 'demo';
-  valoresVisiveis = false;
+  valoresVisiveis = true;
   $('demo-banner').hidden = false;
   $('login-erro').textContent = '';
   dadosHistorico = null;
@@ -1172,14 +1173,8 @@ function renderizar() {
   renderizarLancamentos(); renderizarRecibos(); renderizarCompromissos();
   renderizarHistorico(); renderizarSaldoAbertura();
 }
-function ocultarValores() { if (valoresVisiveis) { valoresVisiveis = false; renderizar(); } }
+// Somente o clique/toque no olho alterna mostrar/ocultar os valores.
 document.querySelectorAll('[data-olho]').forEach(b => b.onclick = () => { valoresVisiveis = !valoresVisiveis; renderizar(); });
-// Ao sair da tela, trocar de app/aba ou voltar ao aplicativo, oculta de novo.
-document.addEventListener('visibilitychange', () => { if (document.hidden) ocultarValores(); });
-window.addEventListener('pagehide', ocultarValores);
-window.addEventListener('blur', ocultarValores);
-window.addEventListener('focus', ocultarValores);
-window.addEventListener('pageshow', ocultarValores);
 document.querySelectorAll('.barra [data-tela]').forEach(b => b.onclick = () => mostrar(b.dataset.tela));
 document.querySelectorAll('[data-atalho]').forEach(b => b.onclick = () => mostrar(b.dataset.atalho));
 document.querySelectorAll('[data-abrir-historico]').forEach(b => b.onclick = () => {
@@ -1284,7 +1279,7 @@ async function atualizarPainelRelatorios(forcar) {
 if ($('sincronizar-ano')) $('sincronizar-ano').onclick = sincronizarAnoTodo;
 if ($('sincronizar-ano-rel')) $('sincronizar-ano-rel').onclick = sincronizarAnoTodo;
 async function carregar() {
-  valoresVisiveis = false; // sempre oculto ao abrir/entrar, mesmo com sessão salva
+  valoresVisiveis = true; // visível ao abrir/entrar, mesmo com sessão salva
   if (ehConselho()) {
     // Conselho: nem pede painel/dízimos/etc. Só relatórios.
     dadosRelatorios = await api('relatorios');
@@ -1317,7 +1312,7 @@ async function carregar() {
 $('login-form').onsubmit = async ev => {
   ev.preventDefault();
   $('login-erro').textContent = '';
-  valoresVisiveis = false;
+  valoresVisiveis = true;
   const usuario = $('usuario').value.trim().toLowerCase();
   const salvar = $('salvar-senha').checked;
   try {
@@ -1332,7 +1327,6 @@ $('login-form').onsubmit = async ev => {
 document.querySelectorAll('[data-demo-papel]').forEach(b => b.onclick = () => entrarDemonstracao(b.dataset.demoPapel).catch(e => { $('login-erro').textContent = e.message; }));
 $('ver-demonstracao').onclick = () => entrarDemonstracao('pastor').catch(e => { $('login-erro').textContent = e.message; });
 $('sair').onclick = async () => {
-  ocultarValores();
   try { await api('sair'); } catch (e) {} // revoga o acesso salvo no servidor
   apagarAcessoSalvo(); token = ''; papel = ''; location.reload();
 };

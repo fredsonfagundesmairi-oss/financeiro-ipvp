@@ -7,11 +7,11 @@
 <meta name="application-name" content="Tesouraria IPVP 2.0">
 <meta name="apple-mobile-web-app-title" content="Tesouraria">
 <title>Tesouraria IPVP 2.0 — Versão 2.0 · 2027</title>
-<link rel="manifest" href="manifest.webmanifest?v=20261224-tesouraria2-12">
-<link rel="apple-touch-icon" href="icone-180.png?v=20261224-tesouraria2-12">
-<link rel="icon" href="icone-192.png?v=20261224-tesouraria2-12">
+<link rel="manifest" href="manifest.webmanifest?v=20261224-tesouraria2-13">
+<link rel="apple-touch-icon" href="icone-180.png?v=20261224-tesouraria2-13">
+<link rel="icon" href="icone-192.png?v=20261224-tesouraria2-13">
 <script>try{var t=localStorage.getItem('tesouraria2-tema');if(t==='escuro')document.documentElement.dataset.tema='escuro';}catch(e){}</script>
-<link rel="stylesheet" href="styles.css?v=20261224-tesouraria2-12">
+<link rel="stylesheet" href="styles.css?v=20261224-tesouraria2-13">
 </head>
 <body>
 <header class="topo">
@@ -65,7 +65,7 @@
   </section>
 
   <section id="painel" hidden>
-    <div class="cartao destaque"><div class="cabecalho-cartao"><small>Saldo atual (já com o mês anterior)</small><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div><h2 id="saldo">R$ ••••</h2><p id="resumo" class="muted">Valores ocultos</p></div>
+    <div class="cartao destaque"><div class="cabecalho-cartao"><small>Saldo atual (já com o mês anterior)</small><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div><h2 id="saldo">Carregando…</h2><p id="resumo" class="muted"></p></div>
     <div class="grade">
       <div class="cartao"><small>Receitas no mês</small><strong id="rec-mes">R$ ••••</strong></div>
       <div class="cartao"><small>Despesas no mês</small><strong id="des-mes">R$ ••••</strong></div>
@@ -119,7 +119,7 @@
 
   <section id="relatorios" hidden>
     <button type="button" class="cartao atalho-destaque" data-abrir-historico="relatorios"><span aria-hidden="true">▦</span><span><strong>Histórico 2026</strong><small>Entradas, saídas e saldo do ano — por categoria e mês a mês</small></span><span aria-hidden="true">›</span></button>
-    <div class="cartao"><div class="cabecalho-cartao"><h2>Relatórios</h2><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div>
+    <div class="cartao"><div class="cabecalho-cartao"><h2>Relatórios</h2><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
       <div class="grafico" id="rel-grafico-meses"></div>
       <div class="grafico" id="rel-grafico-categorias"></div>
       <label>Mês do relatório <select id="rel-mes"></select></label>
@@ -129,12 +129,12 @@
   </section>
 
   <section id="dizimos" hidden>
-    <div class="cartao"><div class="cabecalho-cartao"><h2>Dízimos</h2><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div><ul id="diz-lista" class="lista"></ul></div>
+    <div class="cartao"><div class="cabecalho-cartao"><h2>Dízimos</h2><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div><ul id="diz-lista" class="lista"></ul></div>
   </section>
 
   <section id="lancamentos" hidden>
     <div class="cartao">
-      <div class="cabecalho-cartao"><button type="button" class="voltar" data-voltar-mais>‹ Mais</button><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div>
+      <div class="cabecalho-cartao"><button type="button" class="voltar" data-voltar-mais>‹ Mais</button><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
       <h2 id="lanc-titulo">Lançamentos</h2>
       <form id="lanc-busca-form" class="busca-grade">
         <label>Buscar <input id="lanc-busca" type="search" placeholder="Descrição, categoria, membro…" autocomplete="off"></label>
@@ -173,7 +173,7 @@
 
   <section id="recibos" hidden>
     <div class="cartao">
-      <div class="cabecalho-cartao"><button type="button" class="voltar" data-voltar-mais>‹ Mais</button><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div>
+      <div class="cabecalho-cartao"><button type="button" class="voltar" data-voltar-mais>‹ Mais</button><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
       <h2>Recibos</h2>
       <button id="recibo-novo" class="primario" type="button">＋ Novo recibo</button>
       <p id="rec-status" class="muted" role="status"></p>
@@ -228,7 +228,7 @@
 
   <section id="compromissos" hidden>
     <div class="cartao">
-      <div class="cabecalho-cartao"><button type="button" class="voltar" data-voltar-mais>‹ Mais</button><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div>
+      <div class="cabecalho-cartao"><button type="button" class="voltar" data-voltar-mais>‹ Mais</button><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
       <h2>Compromissos</h2>
       <button id="comp-novo" class="primario" type="button">＋ Novo compromisso</button>
       <p id="comp-status" class="muted" role="status"></p>
@@ -294,9 +294,9 @@
 
   <section id="historico" hidden>
     <div class="cartao">
-      <div class="cabecalho-cartao"><button type="button" class="voltar" id="hist-voltar">‹ Voltar</button><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div>
+      <div class="cabecalho-cartao"><button type="button" class="voltar" id="hist-voltar">‹ Voltar</button><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
       <h2>Histórico 2026</h2>
-      <p class="muted">Relatório do ano de 2026: entradas, saídas e saldo, por categoria e mês a mês. Os valores nascem ocultos — toque no olho para mostrar.</p>
+      <p class="muted">Relatório do ano de 2026: entradas, saídas e saldo, por categoria e mês a mês. Os valores ficam visíveis — toque no olho somente se quiser ocultar.</p>
       <p id="hist-aviso" class="aviso-inline" hidden></p>
       <p id="hist-status" class="muted" role="status">Carregando…</p>
       <div class="grade grade-3">
@@ -332,7 +332,7 @@
 
   <section id="saldo-abertura" hidden>
     <div class="cartao confirmacao">
-      <div class="cabecalho-cartao"><button type="button" class="voltar" data-voltar-mais>‹ Mais</button><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div>
+      <div class="cabecalho-cartao"><button type="button" class="voltar" data-voltar-mais>‹ Mais</button><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
       <h2>Saldo 2026 — abertura de 2027</h2>
       <p class="aviso-inline"><strong>Só na virada do ano.</strong> Este lançamento de abertura fica preparado aqui, mas só deve ser confirmado depois de fechar 2026: conferir o saldo final, arquivar o Histórico 2026 e só então confirmar. Confirmar antes da hora grava um saldo que ainda pode mudar.</p>
       <p id="saldo-status" class="muted" role="status">Carregando prévia…</p>
@@ -352,7 +352,7 @@
   </section>
 
   <section id="mais" hidden>
-    <div class="cartao"><div class="cabecalho-cartao"><h2>Mais</h2><button type="button" class="olho" data-olho aria-pressed="false" aria-label="Mostrar valores" title="Mostrar valores"><span aria-hidden="true"></span></button></div>
+    <div class="cartao"><div class="cabecalho-cartao"><h2>Mais</h2><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
       <p id="mais-quem" class="muted"></p>
       <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao">Versão 2.0 · 2027</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
       <button type="button" class="atalho-destaque atalho-mais" data-abrir-historico="mais"><span aria-hidden="true">▦</span><span><strong>Histórico 2026</strong><small>Entradas, saídas e saldo do ano — por categoria e mês a mês</small></span><span aria-hidden="true">›</span></button>
@@ -401,6 +401,6 @@
   <button data-tela="relatorios" id="nav-relatorios" hidden><span>▦</span>Relatórios</button>
   <button data-tela="mais"><span>•••</span>Mais</button>
 </nav>
-<script src="app.js?v=20261224-tesouraria2-12"></script>
+<script src="app.js?v=20261224-tesouraria2-13"></script>
 </body>
 </html>
