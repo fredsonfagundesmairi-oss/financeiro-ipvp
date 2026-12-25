@@ -7,11 +7,11 @@
 <meta name="application-name" content="Tesouraria IPVP 2.0">
 <meta name="apple-mobile-web-app-title" content="Tesouraria">
 <title>Tesouraria IPVP 2.0 — Versão 2.0 · 2027</title>
-<link rel="manifest" href="manifest.webmanifest?v=20261224-tesouraria2-20">
-<link rel="apple-touch-icon" href="icone-180.png?v=20261224-tesouraria2-20">
-<link rel="icon" href="icone-192.png?v=20261224-tesouraria2-20">
+<link rel="manifest" href="manifest.webmanifest?v=20261224-tesouraria2-21">
+<link rel="apple-touch-icon" href="icone-180.png?v=20261224-tesouraria2-21">
+<link rel="icon" href="icone-192.png?v=20261224-tesouraria2-21">
 <script>try{var t=localStorage.getItem('tesouraria2-tema');if(t==='escuro')document.documentElement.dataset.tema='escuro';}catch(e){}</script>
-<link rel="stylesheet" href="styles.css?v=20261224-tesouraria2-20">
+<link rel="stylesheet" href="styles.css?v=20261224-tesouraria2-21">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -48,7 +48,7 @@
 </div>
 <main>
   <section id="login" class="cartao">
-    <p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 20</p>
+    <p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 21</p>
     <h1>Tesouraria IPVP 2.0</h1>
     <p class="muted">Use o usuário e a senha definidos na instalação.</p>
     <form id="login-form" method="post" action="#">
@@ -159,9 +159,47 @@
   <section id="relatorios" hidden>
     <button type="button" class="cartao atalho-destaque" data-abrir-historico="relatorios"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-historico"/></svg></span><span><strong>Histórico 2026</strong><small>Entradas, saídas e saldo do ano — por categoria e mês a mês</small></span><span aria-hidden="true">›</span></button>
     <div class="cartao"><div class="cabecalho-cartao"><h2>Relatórios</h2><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
+      <div class="rel-filtros" aria-label="Filtro do relatório">
+        <h3>Filtrar relatório</h3>
+        <p class="muted rel-filtro-nota">O filtro vale para esta tela, para o PDF e para o e-mail. O PNOB usa o ano escolhido, por ser o formulário anual completo.</p>
+        <div class="rel-filtros-grade">
+          <label>Período
+            <select id="rel-filtro-periodo">
+              <option value="ano" selected>Ano todo</option>
+              <option value="mes">Um mês</option>
+              <option value="trimestre">Últimos 3 meses</option>
+              <option value="semestre">Últimos 6 meses</option>
+              <option value="personalizado">Personalizado</option>
+            </select>
+          </label>
+          <label id="rel-campo-ano">Ano <select id="rel-ano"></select></label>
+          <label id="rel-campo-mes" hidden>Mês do relatório <select id="rel-mes"></select></label>
+          <label id="rel-campo-de" hidden>De <input type="month" id="rel-de"></label>
+          <label id="rel-campo-ate" hidden>Até <input type="month" id="rel-ate"></label>
+          <label>Tipo
+            <select id="rel-filtro-tipo">
+              <option value="" selected>Entradas e saídas</option>
+              <option value="receita">Só entradas</option>
+              <option value="despesa">Só saídas</option>
+            </select>
+          </label>
+          <label>Categoria
+            <select id="rel-filtro-categoria">
+              <option value="" selected>Todas as categorias</option>
+              <optgroup label="Entradas">
+                <option>Dízimo</option><option>Oferta</option><option>Ofertas Específicas</option><option>Parcerias</option><option>Outras Receitas</option>
+              </optgroup>
+              <optgroup label="Saídas">
+                <option>Causas Locais</option><option>Patrimônio</option><option>Sustento Pastoral</option><option>Verba Presbiterial</option><option>Outras Despesas</option><option>Ação Social</option><option>Evangelismo Local</option>
+              </optgroup>
+            </select>
+          </label>
+          <button id="rel-filtro-limpar" class="secundario" type="button">Limpar filtro</button>
+        </div>
+        <p id="rel-filtro-resumo" class="rel-filtro-resumo" role="status"></p>
+      </div>
       <div class="grafico" id="rel-grafico-meses"></div>
       <div class="grafico" id="rel-grafico-categorias"></div>
-      <label>Mês do relatório <select id="rel-mes"></select></label>
       <div id="rel-conta-rapida" class="conta-rapida" role="status"></div>
       <div id="rel-resumo"></div><div id="rel-conteudo"></div><p id="rel-cache-info" class="muted"></p><button id="sincronizar-ano-rel" class="secundario" type="button"><span class="icone icone-inline" aria-hidden="true"><svg><use href="#i-sincronizar"/></svg></span> Sincronizar ano todo</button><div class="opcoes-impressao"><h3>Imprimir / salvar em PDF</h3><button id="rel-pdf" class="primario" type="button">Relatório do mês / ano — PDF</button><button id="rel-pdf-receitas" class="secundario" type="button">Extrato de Receitas — PDF</button><button id="rel-pdf-despesas" class="secundario" type="button">Extrato de Despesas — PDF</button><button id="rel-pdf-lancamentos" class="secundario" type="button">Extrato de Lançamentos — PDF</button><button id="rel-pdf-conselho" class="secundario" type="button">Extrato Conselho / Conselho Fiscal (sem dizimistas) — PDF</button><button id="rel-pdf-pnob" class="secundario" type="button">Extrato anual Presbitério (PNOB) — PDF</button><button id="rel-xlsx-pnob" class="secundario" type="button">Extrato anual Presbitério (PNOB) — XLSX no modelo oficial</button></div><div class="opcoes-impressao opcoes-email"><h3>Enviar por e-mail (com anexo)</h3><label class="email-destino">E-mail de destino <input id="rel-email-destino" type="email" inputmode="email" autocomplete="email" value="fredsonfagundesmairi@gmail.com"></label><p class="muted email-nota">Já vem o e-mail do Pr. Fredson; apague e digite outro se quiser enviar para outra pessoa. O aplicativo confirma o destino antes de enviar.</p><button id="rel-email-pdf" class="primario" type="button">✉ Relatório do mês / ano — PDF por e-mail</button><button id="rel-email-receitas" class="secundario" type="button">✉ Extrato de Receitas — PDF por e-mail</button><button id="rel-email-despesas" class="secundario" type="button">✉ Extrato de Despesas — PDF por e-mail</button><button id="rel-email-lancamentos" class="secundario" type="button">✉ Extrato de Lançamentos — PDF por e-mail</button><button id="rel-email-conselho" class="secundario" type="button">✉ Extrato Conselho / Conselho Fiscal (sem dizimistas) — PDF por e-mail</button><button id="rel-email-pnob-pdf" class="secundario" type="button">✉ Extrato anual Presbitério (PNOB) — PDF por e-mail</button><button id="rel-email-pnob-xlsx" class="secundario" type="button">✉ Extrato anual Presbitério (PNOB) — XLSX por e-mail</button></div><p class="muted">Modelo PNOB (CSM-IPB) salvo no aplicativo: o XLSX sai preenchido com os dados do ano, na formatação do arquivo do Presbitério, pronto para conferir e imprimir igual.</p>
     </div>
@@ -399,7 +437,7 @@
   <section id="mais" hidden>
     <div class="cartao"><div class="cabecalho-cartao"><h2>Mais</h2><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
       <p id="mais-quem" class="muted"></p>
-      <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 20</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
+      <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 21</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
       <button type="button" class="atalho-destaque atalho-mais" data-abrir-historico="mais"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-historico"/></svg></span><span><strong>Histórico 2026</strong><small>Entradas, saídas e saldo do ano — por categoria e mês a mês</small></span><span aria-hidden="true">›</span></button>
       <button type="button" id="mais-saldo-abertura" class="atalho-destaque atalho-mais" data-atalho="saldo-abertura" hidden><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-saldo"/></svg></span><span><strong>Saldo 2026 — abertura de 2027</strong><small>Só pastor · preparado para a virada do ano (01/01/2027)</small></span><span aria-hidden="true">›</span></button>
       <div id="mais-atalhos" class="atalhos">
@@ -445,9 +483,9 @@
   <button data-tela="lancar" id="nav-lancar"><span class="icone" aria-hidden="true"><svg><use href="#i-lancar"/></svg></span>Lançar</button>
   <button data-tela="receitas" id="nav-receitas"><span class="icone" aria-hidden="true"><svg><use href="#i-receitas"/></svg></span>Receitas</button>
   <button data-tela="despesas" id="nav-despesas"><span class="icone" aria-hidden="true"><svg><use href="#i-despesas"/></svg></span>Despesas</button>
-  <button data-tela="relatorios" id="nav-relatorios" hidden><span class="icone" aria-hidden="true"><svg><use href="#i-relatorios"/></svg></span>Relatórios</button>
+  <button data-tela="relatorios" id="nav-relatorios"><span class="icone" aria-hidden="true"><svg><use href="#i-relatorios"/></svg></span>Relatórios</button>
   <button data-tela="mais"><span class="icone" aria-hidden="true"><svg><use href="#i-mais"/></svg></span>Mais</button>
 </nav>
-<script src="app.js?v=20261224-tesouraria2-20"></script>
+<script src="app.js?v=20261224-tesouraria2-21"></script>
 </body>
 </html>

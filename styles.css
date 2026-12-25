@@ -489,3 +489,86 @@ body{padding-left:0!important;padding-bottom:118px!important}
 @media(max-width:560px){.rosca-wrap{grid-template-columns:1fr;justify-items:center}.rosca-legenda{width:100%}.dash-personalizado{grid-template-columns:1fr 1fr}}
 @media(min-width:768px){.dash-kpis{grid-template-columns:repeat(4,1fr)}.roscas{grid-template-columns:1fr 1fr}.dashboard .dash-chips button,.dashboard .dash-visoes button{flex:1}}
 @media(min-width:1024px){.dash-kpi strong{font-size:34px}}
+
+/* FIN21: correções das screenshots — dashboard, filtro e barra glass */
+/* Valores nunca quebram no meio (R$ 8.778,50 inteiro, sem coluna vertical) */
+.dash-kpi strong,.saldos-destaque .saldo-mini strong,.grade strong,.destaque h2,
+.conta-mes dd,.resumo-dl dd,.graf-cat b,.rosca-legenda b{
+  white-space:nowrap;overflow-wrap:normal;word-break:normal;hyphens:none}
+.dash-kpi{min-width:0;padding:14px}
+.dash-kpis{grid-template-columns:repeat(auto-fit,minmax(min(100%,168px),1fr));gap:10px}
+.dash-kpi strong{font-size:clamp(19px,2.4vw,29px);letter-spacing:-.02em}
+.dash-kpi small{line-height:1.25}
+.dashboard .cabecalho-cartao{flex-wrap:wrap;align-items:flex-end}
+.dashboard .dash-chips,.dashboard .dash-visoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr));gap:8px}
+.dashboard .dash-chips button,.dashboard .dash-visoes button{padding:0 10px;white-space:nowrap}
+#painel>*{min-width:0}
+@media(min-width:768px){
+  main{max-width:1180px}
+  #painel:not([hidden]){grid-template-columns:repeat(12,1fr);gap:16px}
+  #painel .destaque{grid-column:1/8}
+  #painel .grade{grid-column:8/-1;grid-template-columns:1fr 1fr;align-content:stretch}
+  #painel .saldos-destaque{grid-column:1/8;margin:0}
+  #painel .conta-mes{grid-column:8/-1}
+  #painel .atalho-destaque{grid-column:1/-1}
+  #painel .dashboard{grid-column:1/-1}
+  #painel .grafico-cartao{grid-column:1/-1}
+  #painel .cartao:last-child{grid-column:1/-1}
+  .dash-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(min-width:1100px){
+  main{max-width:1320px}
+  #painel .grafico-cartao{grid-column:1/8}
+  #painel .cartao:last-child{grid-column:8/-1}
+  #ultimos{grid-template-columns:1fr}
+}
+@media(max-width:430px){
+  .dash-kpis{grid-template-columns:1fr 1fr}
+  .dash-kpi{padding:12px}
+  .dash-kpi strong{font-size:min(18px,4.6vw)}
+  .dash-kpi .dash-var{font-size:12px}
+}
+/* Filtro de Relatórios no topo, claro e tocável */
+.rel-filtros{margin:4px 0 18px;padding:16px;border-radius:20px;
+  border:1px solid rgba(14,77,100,.22);background:linear-gradient(160deg,rgba(255,255,255,.82),rgba(237,244,249,.62));
+  box-shadow:0 10px 26px -16px rgba(10,37,64,.4),inset 0 1px 0 #fff}
+:root[data-tema=escuro] .rel-filtros{background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.03));border-color:rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+.rel-filtros h3{margin:0 0 4px;font-size:19px}
+.rel-filtro-nota{margin:0 0 8px;line-height:1.4}
+.rel-filtros-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:0 14px;align-items:end}
+.rel-filtros-grade label{margin:8px 0}
+.rel-filtros-grade [hidden]{display:none!important}
+#rel-filtro-limpar{margin:8px 0;min-height:52px}
+.rel-filtro-resumo{margin:12px 0 0;padding:12px 14px;border-radius:14px;font-weight:700;line-height:1.45;
+  background:rgba(201,162,39,.16);border:1px solid rgba(201,162,39,.5)}
+@media(min-width:1024px){#rel-conteudo{grid-template-columns:1fr 1fr}}
+/* Barra inferior: 6 itens numa linha só, liquid glass translúcido de verdade */
+.barra{width:min(760px,calc(100% - 16px))!important;
+  grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:2px!important;padding:6px!important;
+  background:linear-gradient(180deg,rgba(255,255,255,.42),rgba(244,249,252,.24))!important;
+  backdrop-filter:blur(28px) saturate(1.9)!important;-webkit-backdrop-filter:blur(28px) saturate(1.9)!important;
+  border:1px solid rgba(255,255,255,.65)!important;
+  box-shadow:0 18px 44px rgba(10,37,64,.30),inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(255,255,255,.35)!important}
+:root[data-tema=escuro] .barra{
+  background:linear-gradient(180deg,rgba(58,58,62,.46),rgba(28,28,30,.30))!important;
+  border-color:rgba(255,255,255,.28)!important;
+  box-shadow:0 18px 44px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(255,255,255,.10)!important}
+.barra button{min-width:0!important;min-height:54px!important;padding:5px 1px!important;
+  font-size:11px!important;line-height:1.15;white-space:nowrap;overflow:hidden}
+.barra .icone{margin:0 auto 2px!important}
+.barra .icone svg{width:20px;height:20px}
+.barra button[hidden]{display:none!important}
+.barra.barra-conselho{grid-template-columns:repeat(2,minmax(0,1fr))!important;width:min(360px,calc(100% - 16px))!important}
+@media(max-width:430px){
+  .barra{width:calc(100% - 12px)!important;padding:5px!important}
+  .barra button{font-size:9.5px!important;min-height:52px!important;letter-spacing:-.02em}
+  .barra .icone svg{width:19px;height:19px}
+}
+@media(min-width:768px){
+  .barra button{font-size:12px!important;min-height:58px!important}
+  .barra .icone svg{width:22px;height:22px}
+}
+@media (prefers-reduced-transparency:reduce){
+  .barra{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(255,255,255,.94)!important}
+  :root[data-tema=escuro] .barra{background:rgba(28,28,30,.96)!important}
+}
