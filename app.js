@@ -3635,7 +3635,7 @@ $('saldo-form').onsubmit = async ev => {
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20261225-tesouraria2-30';
+const VERSAO_APP = '20261225-tesouraria2-31';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });
