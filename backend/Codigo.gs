@@ -697,6 +697,7 @@ function relatorios_(req) {
   // só os agregados por categoria acima, sem nome de dizimista.
   var deMes = req && /^\d{4}-\d{2}$/.test(String(req.deMes || '')) ? String(req.deMes) : '';
   var ateMes = req && /^\d{4}-\d{2}$/.test(String(req.ateMes || '')) ? String(req.ateMes) : '';
+  var propsMapaRel = propsMapa_();
   var despesasDetalhadas = despesas_().filter(function (x) {
     var chave = mesChave_(x.data);
     return (!deMes || chave >= deMes) && (!ateMes || chave <= ateMes);
@@ -706,9 +707,13 @@ function relatorios_(req) {
     return dif !== 0 ? dif : num_(a.id) - num_(b.id);
   }).map(function (x) {
     return { data: data_(x.data), dataISO: dataISO_(x.data), descricao: x.descricao,
-      categoria: x.categoria, valor: x.valor };
+      categoria: x.categoria, valor: x.valor,
+      compromissoId: propsMapaRel['compromisso_despesa_' + x.id] || '' };
   });
+  // Compromissos vao no relatorio (Conselho Fiscal: acompanhamento de
+  // parcelamentos/despesas fixas) sem nenhum dado de dizimista.
   return { receitas: r.receitasCategoria, despesas: r.despesasCategoria, despesasDetalhadas: despesasDetalhadas,
+    compromissos: compromissos_(),
     graficos: r.graficos, resumo: r.resumo,
     cache: { fonte: calc.fonte, atualizadoEm: calc.atualizadoEm, sincronizadoEm: calc.sincronizadoEm } };
 }
@@ -1816,7 +1821,7 @@ function extratoImportar_(sessao, lote) {
 // autorização de envio de e-mail (MailApp) — rode autorizarEnvioEmail()
 // uma vez no editor e aceite. Depois disso o envio é automático.
 var EMAIL_PASTOR = 'fredsonfagundesmairi@gmail.com';
-var RELATORIO_EMAIL_TIPOS_CONSELHO = ['relatorio', 'conselho', 'pnob-pdf', 'pnob-xlsx'];
+var RELATORIO_EMAIL_TIPOS_CONSELHO = ['relatorio', 'conselho', 'pnob-pdf', 'pnob-balanco', 'pnob-xlsx'];
 var RELATORIO_EMAIL_MAX_HTML = 2 * 1024 * 1024;
 var RELATORIO_EMAIL_MAX_ANEXO = 10 * 1024 * 1024;
 function autorizarEnvioEmail() {
