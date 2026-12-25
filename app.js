@@ -1206,6 +1206,7 @@ $('modal').addEventListener('click', ev => { if (ev.target === $('modal')) fecha
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('modal').hidden) fecharModal(false); });
 
 /* ---------------- Gráficos SVG (sem biblioteca) ---------------- */
+const CORES_CATEGORIA = ['#00b894','#4361ee','#f5a623','#9b5de5','#e63b2e','#00b4d8','#f15bb5','#2ee6a8','#ff8a5c','#fee440'];
 function graficoMesesSvg(graficos) {
   const meses = (graficos && graficos.meses) || [];
   if (!meses.length) return '<p class="muted">Sem dados para o gráfico.</p>';
@@ -1227,6 +1228,8 @@ function graficoMesesSvg(graficos) {
   return '<div class="graf-legenda"><span><i class="ponto-rec"></i>Receitas</span><span><i class="ponto-des"></i>Despesas</span>' +
     (valoresVisiveis ? '' : '<span class="muted">valores ocultos</span>') + '</div>' +
     '<svg class="graf-svg' + (valoresVisiveis ? '' : ' borrado') + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Gráfico de barras de receitas e despesas por mês">' +
+    '<defs><linearGradient id="gradRec" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2ee6a8"/><stop offset="1" stop-color="#0e9f6e"/></linearGradient>' +
+    '<linearGradient id="gradDes" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a5c"/><stop offset="1" stop-color="#e63b2e"/></linearGradient></defs>' +
     '<line class="graf-eixo" x1="0" y1="' + base + '" x2="' + W + '" y2="' + base + '"/>' + barras + '</svg>';
 }
 function graficoCategoriasSvg(titulo, itens, classe) {
@@ -1234,11 +1237,12 @@ function graficoCategoriasSvg(titulo, itens, classe) {
   if (!lista.length) return '';
   const max = Math.max(1, ...lista.map(x => Number(x.total) || 0));
   const totalCats = lista.reduce((s,x)=>s+(Number(x.total)||0),0);
-  const linhas = lista.map(x => {
+  const linhas = lista.map((x, i) => {
     const pct = valoresVisiveis ? Math.max(2, (Number(x.total) || 0) / max * 100) : 45;
     const parte = valoresVisiveis && totalCats ? ' <small class="muted">' + Math.round(Number(x.total)/totalCats*100) + '%</small>' : '';
-    return '<div class="graf-cat"><span class="graf-cat-nome">' + esc(x.categoria) + '</span>' +
-      '<span class="graf-cat-trilho"><span class="graf-cat-barra ' + classe + (valoresVisiveis ? '' : ' borrado') + '" style="width:' + pct.toFixed(1) + '%"></span></span>' +
+    const corCat = valoresVisiveis ? CORES_CATEGORIA[i % CORES_CATEGORIA.length] : '#9aa7b4';
+    return '<div class="graf-cat"><span class="graf-cat-nome"><i class="graf-cat-ponto" style="background:' + corCat + '"></i>' + esc(x.categoria) + '</span>' +
+      '<span class="graf-cat-trilho"><span class="graf-cat-barra ' + classe + (valoresVisiveis ? '' : ' borrado') + '" style="width:' + pct.toFixed(1) + '%;background:linear-gradient(90deg,' + corCat + 'bb,' + corCat + ')"></span></span>' +
       '<b>' + moeda(x.total) + parte + '</b></div>';
   }).join('');
   return '<h4>' + esc(titulo) + '</h4>' + linhas;
@@ -1276,10 +1280,12 @@ function graficoLinhaSaldoSvg(mesesSel) {
   return '<div class="graf-legenda"><span><i class="ponto-saldo"></i>Saldo acumulado</span>' +
     (valoresVisiveis ? '' : '<span class="muted">valores ocultos</span>') + '</div>' +
     '<svg class="graf-svg'+(valoresVisiveis?'':' borrado')+'" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Linha do saldo acumulado por mês">' +
+    '<defs><linearGradient id="gradSaldo" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4361ee"/><stop offset=".55" stop-color="#9b5de5"/><stop offset="1" stop-color="#f15bb5"/></linearGradient>' +
+    '<linearGradient id="gradArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9b5de5" stop-opacity=".45"/><stop offset="1" stop-color="#4361ee" stop-opacity=".04"/></linearGradient></defs>' +
     '<line class="graf-eixo" x1="0" y1="'+base+'" x2="'+W+'" y2="'+base+'"/>' + area +
     (meses.length > 1 ? '<polyline class="graf-linha" points="'+pontos+'"/>' : '') + extras + '</svg>';
 }
-const CORES_ROSCA = ['#1a936f','#0e4d64','#c9a24b','#7b5ea7','#c0392b','#2e86ab','#e07a5f','#5a9367','#8a6a1f','#4361ee'];
+const CORES_ROSCA = ['#00b894','#4361ee','#f5a623','#9b5de5','#e63b2e','#00b4d8','#f15bb5','#2ee6a8','#ff8a5c','#fee440'];
 function graficoRoscaSvg(titulo, itens) {
   const lista = (itens||[]).filter(x=>Number(x.total)>0).slice().sort((a,b)=>b.total-a.total);
   const total = lista.reduce((s,x)=>s+Number(x.total),0);
@@ -1352,8 +1358,32 @@ if ($('rel-filtro-limpar')) $('rel-filtro-limpar').onclick = () => {
   $('rel-filtro-periodo').value = 'ano';
   $('rel-filtro-tipo').value = '';
   $('rel-filtro-categoria').value = '';
+  document.querySelectorAll('[data-rel-preset]').forEach(x => x.classList.remove('ativo'));
   renderizar();
 };
+/* Relatórios rápidos: um toque filtra (como no sistema antigo). */
+const PRESETS_RELATORIO = {
+  completo: { tipo:'', categoria:'' },
+  entradas: { tipo:'receita', categoria:'' },
+  saidas:   { tipo:'despesa', categoria:'' },
+  dizimos:  { tipo:'receita', categoria:'Dízimo' },
+  mes:      { periodo:'mes' },
+  conselho: { tipo:'', categoria:'', irPara:'rel-pdf-conselho' },
+  pnob:     { periodo:'ano', tipo:'', categoria:'', irPara:'rel-pdf-pnob' }
+};
+document.querySelectorAll('[data-rel-preset]').forEach(b => b.onclick = () => {
+  const nome = b.dataset.relPreset;
+  if (nome === 'historico') { origemHistorico = 'relatorios'; mostrar('historico'); return; }
+  const p = PRESETS_RELATORIO[nome] || {};
+  if (p.periodo && $('rel-filtro-periodo')) $('rel-filtro-periodo').value = p.periodo;
+  if ('tipo' in p && $('rel-filtro-tipo')) $('rel-filtro-tipo').value = p.tipo;
+  if ('categoria' in p && $('rel-filtro-categoria')) $('rel-filtro-categoria').value = p.categoria;
+  document.querySelectorAll('[data-rel-preset]').forEach(x => x.classList.toggle('ativo', x === b));
+  renderizar();
+  const alvo = p.irPara ? $(p.irPara) : $('rel-filtro-resumo');
+  if (alvo) setTimeout(() => alvo.scrollIntoView({ behavior:'smooth', block:'center' }), 60);
+});
+
 
 /* ---------------- Renderização geral ---------------- */
 function renderizar() {
@@ -2812,7 +2842,7 @@ $('saldo-form').onsubmit = async ev => {
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20261224-tesouraria2-21';
+const VERSAO_APP = '20261224-tesouraria2-22';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });
