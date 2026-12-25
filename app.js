@@ -1081,7 +1081,6 @@ async function apiDemo(acao, extra = {}) {
       ultimos: demo.lancamentos.slice().sort((a, b) => b.dataISO.localeCompare(a.dataISO)).slice(0, 8),
       escritaAtivada: true, ambiente: 'demonstração', graficos: demoGraficos(), resumo: demoResumo() };
     case 'relatorios': return { receitas: demoPorCategoria('receita'), despesas: demoPorCategoria('despesa'), despesasDetalhadas: des.slice().sort((a,b)=>a.dataISO.localeCompare(b.dataISO)).map(x=>({data:x.data,dataISO:x.dataISO,descricao:x.descricao,categoria:x.categoria,valor:x.valor})), graficos: demoGraficos(), resumo: demoResumo() };
-    case 'relatorio-email': demoLog('Relatório enviado por e-mail (demonstração)', (extra.titulo||'')+' → '+(extra.destino||'')); return { enviado:true, destino:extra.destino, nomeArquivo:extra.nomeArquivo||'relatorio.pdf', demonstracao:true };
     case 'sincronizar-ano': demoExigir(); return { sincronizado: true, meses: 1, lancamentos: demo.lancamentos.length, duracaoMs: 120, atualizadoEm: new Date().toISOString(), resumo: demoResumo() };
     case 'dizimos': demoExigir(); return rec.filter(x => x.categoria === 'Dízimo')
       .sort((a, b) => b.dataISO.localeCompare(a.dataISO)).map(x => ({ data: x.data, descricao: x.descricao, valor: x.valor }));
@@ -1317,10 +1316,9 @@ function graficosHtml(graficos) {
 
 /* Dashboard interativo: período e visualização escolhidos (só preferência
    de tela no aparelho, nenhum dado financeiro). */
-let dashPeriodo = localStorage.getItem('tesouraria2-dash-periodo') || 'ano';
-let dashVisao = localStorage.getItem('tesouraria2-dash-visao') || 'barras';
-let dashMesEspecifico = '';
-let visaoAno = '';
+let saldoPeriodoInicio = 'ano'; // padrão: ano vigente
+let conselhoModo = 'mes';
+let origemImportar = 'receitas';
 function graficoLinhaSaldoSvg(mesesSel) {
   const meses = mesesSel || [];
   if (!meses.length) return '<p class="muted">Sem dados para o gráfico.</p>';
@@ -1417,13 +1415,6 @@ function sincronizarCamposFiltroRelatorio(mesesRel) {
 }
 ['rel-filtro-periodo','rel-ano','rel-mes','rel-de','rel-ate','rel-filtro-tipo','rel-filtro-categoria']
   .forEach(id => { const el = $(id); if (el) el.onchange = () => {
-    // Período/ano/mês refinam qualquer objetivo; tipo/categoria manuais
-    // transformam Conselho/PNOB em relatório comum conforme o filtro.
-    if ((id === 'rel-filtro-tipo' || id === 'rel-filtro-categoria') &&
-        (objetivoRelatorio === 'conselho' || objetivoRelatorio === 'pnob')) {
-      objetivoRelatorio = 'filtro';
-      document.querySelectorAll('[data-rel-preset]').forEach(x => x.classList.remove('ativo'));
-    }
     renderizar();
   }; });
 if ($('rel-formato-pnob')) $('rel-formato-pnob').onchange = () => renderizar();
@@ -1431,44 +1422,35 @@ if ($('rel-filtro-limpar')) $('rel-filtro-limpar').onclick = () => {
   $('rel-filtro-periodo').value = 'ano';
   $('rel-filtro-tipo').value = '';
   $('rel-filtro-categoria').value = '';
-  document.querySelectorAll('[data-rel-preset]').forEach(x => x.classList.remove('ativo'));
-  objetivoRelatorio = 'completo';
+  objetivoRelatorio = 'igreja';
   presbFiltro = {};
   ['presb-data-inicial','presb-data-final','presb-contribuinte'].forEach(id=>{ if($(id)) $(id).value=''; });
   if ($('presb-categoria')) $('presb-categoria').value='';
   if ($('presb-resultado')) $('presb-resultado').innerHTML='';
   renderizar();
 };
-/* Relatórios rápidos: um toque define o objetivo; imprimir/e-mail no fim
-   geram exatamente esse objetivo com o filtro escolhido. */
-let objetivoRelatorio = 'completo';
+/* Relatórios: três pílulas — Presbitério (anual), Conselho Fiscal
+   (mês ou ano) e Conselho da Igreja (filtro completo). */
+let objetivoRelatorio = 'pnob';
 let presbFiltro = {};
-const ROTULOS_OBJETIVO_RELATORIO = { completo:'Relatório completo', entradas:'Só entradas', saidas:'Só saídas',
-  dizimos:'Só dízimos', mes:'Relatório de um mês', conselho:'Conselho / Conselho Fiscal',
-  pnob:'Presbitério (PNOB)', filtro:'Relatório conforme o filtro' };
-const PRESETS_RELATORIO = {
-  completo: { tipo:'', categoria:'' },
-  entradas: { tipo:'receita', categoria:'' },
-  saidas:   { tipo:'despesa', categoria:'' },
-  dizimos:  { tipo:'receita', categoria:'Dízimo' },
-  mes:      { periodo:'mes', tipo:'', categoria:'' },
-  conselho: { tipo:'', categoria:'' },
-  pnob:     { periodo:'ano', tipo:'', categoria:'' }
-};
-document.querySelectorAll('[data-rel-preset]').forEach(b => b.onclick = () => {
-  const nome = b.dataset.relPreset;
-  if (nome === 'historico') { origemHistorico = 'relatorios'; mostrar('historico'); return; }
-  const p = PRESETS_RELATORIO[nome] || {};
-  objetivoRelatorio = nome;
-  if (p.periodo && $('rel-filtro-periodo')) $('rel-filtro-periodo').value = p.periodo;
-  if ('tipo' in p && $('rel-filtro-tipo')) $('rel-filtro-tipo').value = p.tipo;
-  if ('categoria' in p && $('rel-filtro-categoria')) $('rel-filtro-categoria').value = p.categoria;
-  document.querySelectorAll('[data-rel-preset]').forEach(x => x.classList.toggle('ativo', x === b));
+const ROTULOS_OBJETIVO_RELATORIO = { pnob:'Presbitério (PNOB)', conselho:'Conselho Fiscal', igreja:'Conselho da Igreja' };
+document.querySelectorAll('[data-rel-objetivo]').forEach(b => b.onclick = () => {
+  objetivoRelatorio = b.dataset.relObjetivo;
   renderizar();
-  const alvo = (nome === 'conselho' || nome === 'pnob') ? $('rel-saida') : $('rel-filtro-resumo');
-  if (alvo) setTimeout(() => alvo.scrollIntoView({ behavior:'smooth', block:'center' }), 60);
 });
-
+document.querySelectorAll('[data-conselho-modo]').forEach(b => b.onclick = () => {
+  conselhoModo = b.dataset.conselhoModo;
+  renderizar();
+});
+document.querySelectorAll('[data-saldo-periodo]').forEach(b => b.onclick = () => {
+  saldoPeriodoInicio = b.dataset.saldoPeriodo;
+  renderizar();
+});
+document.querySelectorAll('[data-importar-origem]').forEach(b => b.onclick = () => {
+  origemImportar = b.dataset.importarOrigem;
+  mostrar('importar');
+});
+if ($('importar-voltar')) $('importar-voltar').onclick = () => mostrar(origemImportar || 'receitas');
 
 /* ---------------- Renderização geral ---------------- */
 function renderizar() {
@@ -1480,131 +1462,46 @@ function renderizar() {
   });
   const p = dadosPainel;
   if (p && !ehConselho()) {
-    $('saldo').textContent = moeda(p.saldo);
-    $('resumo').textContent = valoresVisiveis ? 'Receitas ' + moeda(p.receitasTotal) + ' · Despesas ' + moeda(p.despesasTotal) : 'Valores ocultos';
-    $('rec-mes').textContent = moeda(p.receitasMes); $('des-mes').textContent = moeda(p.despesasMes);
-    const r0 = p.resumo || {};
-    if ($('saldo-mes')) $('saldo-mes').textContent = moeda(r0.saldoMes ?? ((r0.entradasMes||0)-(r0.saidasMes||0)));
-    if ($('saldo-com-anterior')) $('saldo-com-anterior').textContent = moeda(r0.saldoAtual ?? p.saldo);
     if ($('cache-info') && p.cache) $('cache-info').textContent = 'Cálculos guardados' + (p.cache.atualizadoEm ? ' · atualizados em ' + new Date(p.cache.atualizadoEm).toLocaleString('pt-BR') : '') + (p.cache.fonte === 'cache' ? ' · leitura rápida, sem recalcular o ano' : '');
-    const r = p.resumo || {};
-    const itemConta = (rotulo, valor, classe='') => '<div class="conta-item"><span>' + rotulo + '</span><strong class="' + classe + '">' + valor + '</strong></div>';
-    $('conta-mes').innerHTML =
-      itemConta('Saldo do mês passado', moeda(r.saldoAnterior)) +
-      itemConta('+ Entradas deste mês', moeda(r.entradasMes), 'valor-rec') +
-      itemConta('− Saídas deste mês', moeda(r.saidasMes), 'valor-des') +
-      itemConta('= Saldo só deste mês', moeda(r.saldoMes ?? ((r.entradasMes||0)-(r.saidasMes||0)))) +
-      itemConta('= Saldo atual', moeda(r.saldoAtual)) +
-      itemConta('Dízimos hoje / semana / mês', moeda(r.dizimosHoje) + ' · ' + moeda(r.dizimosSemana) + ' · ' + moeda(r.dizimosMes));
-    // Dashboard interativo: período (mês/trimestre/semestre/ano/
-    // personalizado/mês específico), KPIs com variação e 3 visualizações.
-    const filtro = $('painel-filtro');
     const mesesP = ((p.resumo && p.resumo.meses) || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes)));
-    if (filtro) {
-      if (dashMesEspecifico && !mesesP.some(m=>m.mes===dashMesEspecifico)) dashMesEspecifico = '';
-      filtro.innerHTML = '<option value="">Ano todo</option>' + mesesP.map(m=>'<option value="'+esc(m.mes)+'"'+(m.mes===dashMesEspecifico?' selected':'')+'>'+esc(nomeMesChave(m.mes))+'</option>').join('');
-      filtro.onchange = () => { dashMesEspecifico = filtro.value; if (dashMesEspecifico) dashPeriodo = 'mes-especifico'; else if (dashPeriodo === 'mes-especifico') dashPeriodo = 'ano'; renderizar(); };
-      document.querySelectorAll('[data-dash-periodo]').forEach(b => {
-        b.classList.toggle('ativo', b.dataset.dashPeriodo === dashPeriodo);
-        b.onclick = () => { dashPeriodo = b.dataset.dashPeriodo; dashMesEspecifico = '';
-          localStorage.setItem('tesouraria2-dash-periodo', dashPeriodo); renderizar(); };
-      });
-      document.querySelectorAll('[data-dash-visao]').forEach(b => {
-        b.classList.toggle('ativo', b.dataset.dashVisao === dashVisao);
-        b.onclick = () => { dashVisao = b.dataset.dashVisao;
-          localStorage.setItem('tesouraria2-dash-visao', dashVisao); renderizar(); };
-      });
-      const caixaPers = $('dash-personalizado');
-      if (caixaPers) {
-        caixaPers.hidden = dashPeriodo !== 'personalizado';
-        const de = $('dash-de'), ate = $('dash-ate');
-        if (mesesP.length) {
-          if (!de.value) de.value = mesesP[0].mes;
-          if (!ate.value) ate.value = mesesP[mesesP.length-1].mes;
-          de.min = ate.min = mesesP[0].mes; de.max = ate.max = mesesP[mesesP.length-1].mes;
-        }
-        de.onchange = ate.onchange = () => renderizar();
-      }
-      const escolha = selecionarPeriodoDashboard(mesesP, dashPeriodo,
-        { mes: dashMesEspecifico, ano: visaoAno, de: $('dash-de') ? $('dash-de').value : '', ate: $('dash-ate') ? $('dash-ate').value : '' });
-      const sel = escolha.meses;
-      const kpi = resumoDashboard(sel, escolha.anterior);
-      $('painel-total-entradas').textContent = moeda(kpi.entradas);
-      $('painel-total-saidas').textContent = moeda(kpi.saidas);
-      $('painel-periodo-entradas').textContent = escolha.rotulo;
-      $('painel-periodo-saidas').textContent = escolha.rotulo;
-      if ($('dash-rotulo')) $('dash-rotulo').textContent = 'Período: ' + escolha.rotulo + (kpi.meses ? ' · ' + kpi.meses + (kpi.meses===1?' mês':' meses') : '');
-      if ($('dash-saldo-periodo')) $('dash-saldo-periodo').textContent = moeda(kpi.saldo);
-      if ($('dash-media-entradas')) $('dash-media-entradas').textContent = moeda(kpi.mediaEntradas);
-      if ($('dash-var-entradas')) $('dash-var-entradas').textContent = textoVariacao(kpi.variacaoEntradas);
-      if ($('dash-var-saidas')) $('dash-var-saidas').textContent = textoVariacao(kpi.variacaoSaidas);
-      if ($('dash-var-saldo')) $('dash-var-saldo').textContent = textoVariacao(kpi.variacaoSaldo);
-      if ($('dash-categorias-periodo')) $('dash-categorias-periodo').textContent = '— ' + escolha.rotulo;
-      // Visão Geral (sistema antigo): Mês/Ano + Entradas/Saídas/Resultado.
-      const anosVisao = [...new Set(mesesP.map(m=>m.mes.slice(0,4)))];
-      if (!visaoAno || !anosVisao.includes(visaoAno)) visaoAno = anosVisao[anosVisao.length-1] || String(new Date().getFullYear());
-      const selVisaoMes = $('visao-mes'), selVisaoAno = $('visao-ano');
-      if (selVisaoMes && selVisaoAno) {
-        const mesAtualVisao = dashPeriodo === 'mes-especifico' && dashMesEspecifico ? dashMesEspecifico.slice(5,7) : '';
-        selVisaoMes.innerHTML = '<option value="">Todo o Ano</option>' + NOMES_MESES_UI.map((nome,i)=>{
-          const v=String(i+1).padStart(2,'0'); return '<option value="'+v+'"'+(v===mesAtualVisao?' selected':'')+'>'+nome+'</option>';}).join('');
-        selVisaoAno.innerHTML = anosVisao.map(a=>'<option value="'+a+'"'+(a===visaoAno?' selected':'')+'>'+a+'</option>').join('');
-        selVisaoMes.onchange = selVisaoAno.onchange = () => {
-          visaoAno = selVisaoAno.value;
-          if (selVisaoMes.value) { dashMesEspecifico = visaoAno+'-'+selVisaoMes.value; dashPeriodo='mes-especifico'; }
-          else { dashMesEspecifico=''; dashPeriodo='ano'; }
-          renderizar();
-        };
-      }
-      if ($('visao-entradas')) $('visao-entradas').textContent = moeda(kpi.entradas);
-      if ($('visao-saidas')) $('visao-saidas').textContent = moeda(kpi.saidas);
-      if ($('visao-resultado')) $('visao-resultado').textContent = moeda(kpi.saldo);
-      const ultimoSel = sel.length ? sel[sel.length-1].mes : '';
-      const contaP = contaRapidaMes(p.resumo, ultimoSel || (mesesP.length ? mesesP[mesesP.length-1].mes : ''));
-      $('painel-conta-rapida').innerHTML = contaP
-        ? '<strong>Conta rápida:</strong> Saldo de ' + esc(contaP.nomeMesAnterior) + ' ' + moeda(contaP.saldoAnterior) +
-          ' + Entradas de ' + esc(contaP.nomeMes) + ' ' + moeda(contaP.entradas) +
-          ' − Saídas de ' + esc(contaP.nomeMes) + ' ' + moeda(contaP.saidas) +
-          ' = Saldo atual <strong>' + moeda(contaP.saldoAtual) + '</strong>'
-        : '';
-      const somaCats = campo => { const mapa={}; sel.forEach(m=>Object.entries(m[campo]||{}).forEach(([c,v])=>{mapa[c]=Math.round(((mapa[c]||0)+v)*100)/100;}));
-        return Object.keys(mapa).sort().map(categoria=>({categoria,total:mapa[categoria]})); };
-      const catsSel = sel.some(m=>m.recCat || m.desCat)
-        ? { receitasCategoria: somaCats('recCat'), despesasCategoria: somaCats('desCat') }
-        : p.graficos;
+    const hoje = new Date();
+    const chaveVigente = hoje.getFullYear() + '-' + String(hoje.getMonth()+1).padStart(2,'0');
+    const anoVigente = mesesP.some(m=>m.mes.startsWith(hoje.getFullYear()+'-')) ? String(hoje.getFullYear())
+      : (mesesP.length ? mesesP[mesesP.length-1].mes.slice(0,4) : String(hoje.getFullYear()));
+    const mesVigente = mesesP.some(m=>m.mes===chaveVigente) ? chaveVigente
+      : (mesesP.length ? mesesP[mesesP.length-1].mes : chaveVigente);
+    const sel = saldoPeriodoInicio === 'mes'
+      ? mesesP.filter(m=>m.mes===mesVigente)
+      : mesesP.filter(m=>m.mes.startsWith(anoVigente+'-'));
+    const idxInicio = sel.length ? mesesP.indexOf(sel[0]) : mesesP.length;
+    const saldoAnterior = idxInicio > 0 ? Number(mesesP[idxInicio-1].saldoAcumulado)||0 : 0;
+    const entradas = sel.reduce((t,m)=>t+(Number(m.entradas)||0),0);
+    const saidas = sel.reduce((t,m)=>t+(Number(m.saidas)||0),0);
+    const saldo = saldoAnterior + entradas - saidas;
+    const rotuloPeriodo = saldoPeriodoInicio === 'mes' ? nomeMesChave(mesVigente) : anoVigente;
+    document.querySelectorAll('[data-saldo-periodo]').forEach(b=>b.classList.toggle('ativo',b.dataset.saldoPeriodo===saldoPeriodoInicio));
+    if ($('saldo-periodo-rotulo')) $('saldo-periodo-rotulo').textContent = rotuloPeriodo;
+    $('saldo').textContent = moeda(saldo);
+    if ($('saldo-anterior-rotulo')) $('saldo-anterior-rotulo').textContent =
+      saldoPeriodoInicio === 'mes' ? 'Saldo do mês anterior' : 'Saldo do ano anterior';
+    if ($('saldo-anterior')) $('saldo-anterior').textContent = moeda(saldoAnterior);
+    if ($('saldo-entradas')) $('saldo-entradas').textContent = moeda(entradas);
+    if ($('saldo-saidas')) $('saldo-saidas').textContent = moeda(saidas);
+    if ($('inicio-graficos-periodo')) $('inicio-graficos-periodo').textContent = rotuloPeriodo + ' · por categoria';
+    const somaCats = campo => { const mapa={}; sel.forEach(m=>Object.entries(m[campo]||{}).forEach(([c,v])=>{mapa[c]=Math.round(((mapa[c]||0)+v)*100)/100;}));
+      return Object.keys(mapa).sort().map(categoria=>({categoria,total:mapa[categoria]})); };
+    const catsSel = sel.some(m=>m.recCat || m.desCat)
+      ? { receitasCategoria: somaCats('recCat'), despesasCategoria: somaCats('desCat') } : p.graficos;
+    if (saldoPeriodoInicio === 'ano' && sel.length > 1) {
       const nomesCurtos = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
-      if (dashVisao === 'linha') {
-        $('painel-grafico-meses').innerHTML = graficoLinhaSaldoSvg(sel);
-      } else if (dashVisao === 'rosca') {
-        $('painel-grafico-meses').innerHTML = '<div class="roscas">' +
-          graficoRoscaSvg('Receitas por categoria', catsSel && catsSel.receitasCategoria) +
-          graficoRoscaSvg('Despesas por categoria', catsSel && catsSel.despesasCategoria) + '</div>' ||
-          '<p class="muted">Sem dados por categoria.</p>';
-      } else {
-        const grafSel = { meses: sel.map(m=>({ mesChave: m.mes, rotulo: nomesCurtos[Number(m.mes.slice(5,7))-1]+'/'+m.mes.slice(2,4), receitas:m.entradas, despesas:m.saidas })) };
-        $('painel-grafico-meses').innerHTML = graficoMesesSvg(grafSel);
-        document.querySelectorAll('[data-graf-mes]').forEach(g => {
-          if (!g.dataset.grafMes) return;
-          g.style.cursor = 'pointer';
-          g.onclick = () => { dashMesEspecifico = g.dataset.grafMes; dashPeriodo = 'mes-especifico'; renderizar(); };
-        });
-      }
-      $('painel-grafico-categorias').innerHTML = graficosHtml(catsSel) || '<p class="muted">Sem dados por categoria.</p>';
+      $('painel-grafico-meses').innerHTML = graficoMesesSvg({ meses: sel.map(m=>({
+        mesChave:m.mes, rotulo:nomesCurtos[Number(m.mes.slice(5,7))-1]+'/'+m.mes.slice(2,4),
+        receitas:m.entradas, despesas:m.saidas })) });
     } else {
-      $('painel-grafico-meses').innerHTML = graficoMesesSvg(p.graficos);
+      $('painel-grafico-meses').innerHTML = '';
     }
-    $('ultimos').innerHTML = (p.ultimos || []).map(x =>
-      '<li><button type="button" class="linha-botao" data-ultimo-tipo="' + esc(x.tipo || '') + '" data-ultimo-id="' + esc(x.id ?? '') + '">' +
-      '<span>' + esc(x.data) + ' · ' + esc(x.descricao) + (x.categoria ? ' <small class="muted">(' + esc(x.categoria) + ')</small>' : '') + '</span>' +
-      '<b class="' + (x.tipo === 'despesa' ? 'valor-des' : 'valor-rec') + '">' + moedaAssinada(x.tipo, x.valor) + '</b></button></li>'
-    ).join('') || '<li>Sem lançamentos.</li>';
-    document.querySelectorAll('[data-ultimo-id]').forEach(b => b.onclick = () => {
-      mostrar('lancamentos');
-      setTimeout(() => {
-        const alvo = document.querySelector('[data-lanc-chave="' + b.dataset.ultimoTipo + '-' + b.dataset.ultimoId + '"]');
-        if (alvo) { alvo.scrollIntoView({ behavior: 'smooth', block: 'center' }); alvo.classList.add('destacado'); setTimeout(() => alvo.classList.remove('destacado'), 2400); }
-      }, 650);
-    });
+    $('painel-grafico-categorias').innerHTML =
+      '<div class="inicio-categorias">' + (graficosHtml(catsSel) || '<p class="muted">Sem dados por categoria neste período.</p>') + '</div>';
   }
   const rel = dadosRelatorios;
   if (rel) {
@@ -1613,25 +1510,20 @@ function renderizar() {
     const mesesRel = (rr.meses || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes)));
     sincronizarCamposFiltroRelatorio(mesesRel);
     const f = relatorioFiltrado();
+    document.querySelectorAll('[data-rel-objetivo]').forEach(b=>b.classList.toggle('ativo',b.dataset.relObjetivo===objetivoRelatorio));
+    if ($('presbiterio-area')) $('presbiterio-area').hidden = objetivoRelatorio !== 'pnob';
+    if ($('conselho-fiscal-area')) $('conselho-fiscal-area').hidden = objetivoRelatorio !== 'conselho';
+    if ($('conselho-igreja-area')) $('conselho-igreja-area').hidden = objetivoRelatorio !== 'igreja';
     if ($('rel-objetivo-resumo')) $('rel-objetivo-resumo').textContent =
-      (ROTULOS_OBJETIVO_RELATORIO[objetivoRelatorio] || 'Relatório') + ' · ' + f.rotuloFiltro +
-      (objetivoRelatorio === 'conselho' ? ' · entradas por categoria, sem dizimistas; saídas lançamento a lançamento.' :
-       objetivoRelatorio === 'pnob' ? ' · formulário anual do ano escolhido.' : '.');
+      objetivoRelatorio === 'pnob' ? 'Presbitério (PNOB) · relatório anual no modelo oficial.' :
+      objetivoRelatorio === 'conselho' ? 'Conselho Fiscal · ' + (conselhoModo==='mes' ? 'relatório do mês escolhido.' : 'relatório do ano escolhido.') :
+      'Conselho da Igreja · ' + f.rotuloFiltro + '.';
     if ($('rel-formato-pnob-campo')) $('rel-formato-pnob-campo').hidden = objetivoRelatorio !== 'pnob';
     if ($('rel-pdf')) $('rel-pdf').textContent = objetivoRelatorio === 'pnob' && $('rel-formato-pnob') && $('rel-formato-pnob').value === 'xlsx'
       ? 'Baixar XLSX no modelo oficial' : 'Imprimir / salvar PDF';
     if ($('rel-filtro-resumo')) $('rel-filtro-resumo').textContent = f.conflito
       ? 'Filtro sem resultado: a categoria escolhida não é desse tipo. Troque o tipo ou a categoria.'
       : 'Mostrando: ' + f.rotuloFiltro + ' · Entradas ' + moeda(f.entradas) + ' · Saídas ' + moeda(f.saidas) + ' · Saldo do filtro ' + moeda(f.saldoFiltro) + '.';
-    const nomesCurtosRel = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
-    $('rel-grafico-meses').innerHTML = '<h3>Entradas × saídas — ' + esc(f.rotuloFiltro) + '</h3>' +
-      graficoMesesSvg({ meses: f.meses.map(m => ({ mesChave: m.mes,
-        rotulo: nomesCurtosRel[Number(m.mes.slice(5,7))-1] + '/' + m.mes.slice(2,4),
-        receitas: m.entradas, despesas: m.saidas })) });
-    $('rel-grafico-categorias').innerHTML = graficosHtml({
-      receitasCategoria: f.querReceita ? f.receitas : [],
-      despesasCategoria: f.querDespesa ? f.despesas : [] }) ||
-      '<p class="muted">Sem valores neste filtro.</p>';
     const tabela = (titulo, itens) => '<div class="rel-tabela-bloco"><h3>' + titulo + '</h3><table><thead><tr><th>Categoria</th><th>Total</th></tr></thead><tbody>' +
       ((itens || []).map(x => '<tr><td>' + esc(x.categoria) + '</td><td><b>' + moeda(x.total) + '</b></td></tr>').join('') ||
        '<tr><td colspan="2">Sem valores neste filtro.</td></tr>') + '</tbody></table></div>';
@@ -2182,56 +2074,49 @@ function mesesResumoAtual() {
   const r = (dadosRelatorios && dadosRelatorios.resumo) || (dadosPainel && dadosPainel.resumo) || {};
   return (r.meses || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes)));
 }
-function preencherMesAnoHistorico(tipo) {
-  const meses = mesesResumoAtual();
-  const selMes = $(tipo+'-hist-mes'), selAno = $(tipo+'-hist-ano');
-  if (!selMes || !selAno) return '';
-  const anos = [...new Set(meses.map(m=>m.mes.slice(0,4)))];
-  const ultimo = meses.length ? meses[meses.length-1].mes : new Date().toISOString().slice(0,7);
-  if (!selAno.value || !anos.includes(selAno.value)) selAno.value = ultimo.slice(0,4);
-  selAno.innerHTML = anos.map(a=>'<option value="'+a+'"'+(a===selAno.value?' selected':'')+'>'+a+'</option>').join('');
-  if (!selMes.value) selMes.value = ultimo.slice(5,7);
-  selMes.innerHTML = NOMES_MESES_UI.map((nome,i)=>{const v=String(i+1).padStart(2,'0');
-    return '<option value="'+v+'"'+(v===selMes.value?' selected':'')+'>'+nome+'</option>';}).join('');
-  selMes.onchange = selAno.onchange = () => carregarHistoricoTipo(tipo).catch(()=>{});
-  return selAno.value+'-'+selMes.value;
-}
 async function carregarHistoricoTipo(tipo) {
   if (ehConselho()) return;
-  const chave = preencherMesAnoHistorico(tipo);
   const status = $(tipo+'-hist-status');
   if (status) status.textContent = 'Carregando…';
   try {
-    const d = await api('lancamentos', { tipo, mes: chave, limite: 500 });
+    const d = await api('lancamentos', { tipo, limite: 5000 });
     listaLancamentos = (d && d.itens) || [];
-    renderizarHistoricoTipo(tipo, chave);
-    if (status) status.textContent = listaLancamentos.length + ' lançamento(s) em ' + nomeMesChave(chave) + '.';
+    renderizarHistoricoTipo(tipo);
+    if (status) status.textContent = listaLancamentos.length + ' lançamento(s), do mais recente para o mais antigo.';
   } catch (e) { if (status) status.textContent = e.message; }
 }
-function renderizarHistoricoTipo(tipo, chave) {
-  const resumo = ((dadosRelatorios && dadosRelatorios.resumo) || (dadosPainel && dadosPainel.resumo) || {});
-  const conta = resumoHistoricoMes(resumo, chave);
-  $(tipo+'-saldo-anterior').textContent = moeda(conta.saldoAnterior);
-  $(tipo+(tipo==='receita'?'-entradas-filtro':'-saidas-filtro')).textContent = moeda(tipo==='receita'?conta.entradas:conta.saidas);
-  $(tipo+'-saldo-atualizado').textContent = moeda(conta.saldoAtualizado);
+function renderizarHistoricoTipo(tipo) {
   const itens = listaLancamentos.filter(x=>x.tipo===tipo)
-    .slice().sort((a,b)=>String(a.dataISO||'').localeCompare(String(b.dataISO||'')) || Number(a.id)-Number(b.id));
-  const subtotal = itens.reduce((soma,x)=>soma+(Number(x.valor)||0),0);
-  const cabMes = (NOMES_MESES_UI[Number(chave.slice(5,7))-1]||'').slice(0,3).toUpperCase()+' / '+chave.slice(0,4);
+    .slice().sort((a,b)=>String(b.dataISO||'').localeCompare(String(a.dataISO||'')) || Number(b.id)-Number(a.id));
+  const resumoMeses = {};
+  mesesResumoAtual().forEach(m=>{ resumoMeses[m.mes]=m; });
+  const grupos = [];
+  itens.forEach(x=>{
+    const chave = String(x.dataISO||'').slice(0,7);
+    if (!grupos.length || grupos[grupos.length-1].chave !== chave) grupos.push({chave, itens:[]});
+    grupos[grupos.length-1].itens.push(x);
+  });
   const colunas = tipo==='receita'
-    ? '<th>Data</th><th>Nome</th><th>Cat.</th><th>Valor</th><th></th>'
-    : '<th>Data</th><th>Cat.</th><th>Desc.</th><th>Valor</th><th></th>';
-  const linhas = itens.map(x=>{
-    const i = listaLancamentos.indexOf(x);
-    const meio = tipo==='receita'
-      ? '<td>'+esc(x.descricao||'')+'</td><td>'+esc(x.categoria||'')+'</td>'
-      : '<td>'+esc(x.categoria||'')+'</td><td>'+esc(x.descricao||'')+(x.compromissoId?' <small class="muted">(compromisso)</small>':'')+'</td>';
-    return '<tr><td>'+esc(x.data||isoParaBR(x.dataISO))+'</td>'+meio+'<td><b class="'+(tipo==='despesa'?'valor-des':'valor-rec')+'">'+moedaAssinada(tipo,x.valor)+'</b></td>'+
-      '<td><button type="button" class="botao-mini" data-hist-editar="'+i+'">Editar</button> <button type="button" class="botao-mini perigo-texto" data-hist-excluir="'+i+'">Excluir</button></td></tr>';
+    ? '<th>Data</th><th>Nome / descrição</th><th>Categoria</th><th class="valor-coluna">Valor</th><th></th>'
+    : '<th>Data</th><th>Categoria</th><th>Descrição / destino</th><th class="valor-coluna">Valor</th><th></th>';
+  const htmlGrupos = grupos.map(g=>{
+    const m = resumoMeses[g.chave] || {};
+    const entradas = Number(m.entradas)||0, saidas = Number(m.saidas)||0;
+    const saldoMes = Math.round((entradas-saidas)*100)/100;
+    const linhas = g.itens.map(x=>{
+      const i = listaLancamentos.indexOf(x);
+      const meio = tipo==='receita'
+        ? '<td>'+esc(x.descricao||'')+'</td><td>'+esc(x.categoria||'')+'</td>'
+        : '<td>'+esc(x.categoria||'')+'</td><td>'+esc(x.descricao||'')+(x.compromissoId?' <small class="muted">(compromisso)</small>':'')+'</td>';
+      return '<tr><td class="data-coluna">'+esc(x.data||isoParaBR(x.dataISO))+'</td>'+meio+
+        '<td class="valor-coluna"><b class="'+(tipo==='despesa'?'valor-saida':'valor-entrada')+'">'+moedaAssinada(tipo,x.valor)+'</b></td>'+
+        '<td class="acoes-coluna"><button type="button" class="botao-mini" data-hist-editar="'+i+'">Editar</button> <button type="button" class="botao-mini perigo-texto" data-hist-excluir="'+i+'">Excluir</button></td></tr>';
+    }).join('');
+    return '<div class="mes-separador"><strong>'+esc(nomeMesChave(g.chave))+'</strong>'+
+      '<span>Entradas <b class="valor-entrada">'+moeda(entradas)+'</b> · Saídas <b class="valor-saida">'+moeda(saidas)+'</b> · Saldo <b>'+moeda(saldoMes)+'</b></span></div>'+
+      '<table class="tabela-tipo"><thead><tr>'+colunas+'</tr></thead><tbody>'+linhas+'</tbody></table>';
   }).join('');
-  $(tipo+'-historico').innerHTML = '<table><thead><tr><th colspan="5">'+esc(cabMes)+'</th></tr><tr>'+colunas+'</tr></thead><tbody>'+
-    (linhas || '<tr><td colspan="5">Sem lançamentos neste mês.</td></tr>')+
-    '<tr class="folha-total"><td colspan="3">Subtotal do Mês</td><td>'+moeda(subtotal)+'</td><td></td></tr></tbody></table>';
+  $(tipo+'-historico').innerHTML = htmlGrupos || '<p class="muted">Sem lançamentos.</p>';
   $(tipo+'-historico').querySelectorAll('[data-hist-editar]').forEach(b=>b.onclick=()=>{
     const x=listaLancamentos[Number(b.dataset.histEditar)]; mostrar('lancamentos'); setTimeout(()=>abrirEditorLancamento(x),80); });
   $(tipo+'-historico').querySelectorAll('[data-hist-excluir]').forEach(b=>b.onclick=async()=>{
@@ -2802,9 +2687,8 @@ function gerarRelatorioMesAno() {
       '<tr><td>Saldo da conta antes do período</td><td>' + moedaReal(f.saldoAnteriorPeriodo) + '</td></tr>' +
       '<tr><td>Saldo da conta no fim do período</td><td>' + moedaReal(f.saldoFinalConta) + '</td></tr>' +
       '</tbody></table>') +
-    (f.querReceita ? tab('Entradas por categoria', f.receitas) + graficoBarrasPdf('Gráfico — Entradas por categoria', f.receitas, '#1b7a4d') : '') +
-    (f.querDespesa ? tab('Saídas por categoria', f.despesas) + graficoBarrasPdf('Gráfico — Saídas por categoria', f.despesas, '#b03a2e') : '') +
-    graficoMesesPdf(f.meses) +
+    (f.querReceita ? tab('Entradas por categoria', f.receitas) : '') +
+    (f.querDespesa ? tab('Saídas por categoria', f.despesas) : '') +
     '<h3>Mês a mês no filtro</h3><table><thead><tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Acumulado do filtro</th></tr></thead><tbody>' +
     (f.meses.map(m => '<tr><td>' + esc(nomeMesChave(m.mes)) + '</td><td>' + moedaReal(m.entradas) + '</td><td>' + moedaReal(m.saidas) + '</td><td>' + moedaReal(m.acumuladoFiltro) + '</td></tr>').join('') ||
      '<tr><td colspan="4">Sem meses neste filtro.</td></tr>') +
@@ -2813,7 +2697,7 @@ function gerarRelatorioMesAno() {
 
 async function gerarExtratoTipo(tipo,titulo){
   let itens=listaLancamentos||[];
-  try{const d=await api('lancamentos',{limite:1000});itens=(d&&d.itens)||itens;}catch(e){}
+  try{const d=await api('lancamentos',{limite:5000});itens=(d&&d.itens)||itens;}catch(e){}
   const filtros = filtrosRelatorioTela();
   filtros.mesesBase = (((dadosRelatorios || {}).resumo || {}).meses || []).map(m => m.mes);
   const f = relatorioFiltrado();
@@ -2844,46 +2728,72 @@ function gerarExtratoLancamentos() {
 $('lanc-pdf').onclick = () => { const r=gerarExtratoLancamentos(); imprimirFolha(r.titulo,r.corpo); };
 
 
-/* Extrato Conselho/Conselho Fiscal: todas as categorias de entrada e
-   saída; entradas só agregadas por categoria (sem dizimista individual)
-   e saídas lançamento a lançamento, como foram lançadas. */
-async function gerarExtratoConselho(){
-  const rel=dadosRelatorios||{}, rr=rel.resumo||{};
-  const filtros=filtrosRelatorioTela();
-  // Conselho/Fiscal sempre traz todas as categorias: só o período filtra.
-  const f=filtrarRelatorio(rel,Object.assign({},filtros,{tipo:'',categoria:''}));
-  const conta=(f.periodo==='mes') ? contaRapidaMes(rr, $('rel-mes')?$('rel-mes').value:'') : null;
-  let despesas=(rel.despesasDetalhadas||[]).map(x=>Object.assign({tipo:'despesa'},x));
-  if(!despesas.length && !ehConselho()){
-    try{const d=await api('lancamentos',{tipo:'despesa',limite:500});despesas=(d&&d.itens)||[];}catch(e){}
+/* Conselho Fiscal: mês ou ano, timbrado, prestação de contas,
+   resumo, mês a mês, entradas por categoria e todas as despesas. */
+async function dadosConselhoFiscal() {
+  const rel = dadosRelatorios || {};
+  const ano = $('conselho-ano') && $('conselho-ano').value ? $('conselho-ano').value
+    : String(new Date().getFullYear());
+  const mesEscolhido = $('conselho-ate-mes') && $('conselho-ate-mes').value ? $('conselho-ate-mes').value : '12';
+  const ateMes = conselhoModo === 'mes' ? mesEscolhido : '12';
+  const bal = balanceteConselho(rel.resumo, ano, ateMes);
+  const inicio = conselhoModo === 'mes' ? ano+'-'+mesEscolhido : ano+'-01';
+  const fim = ano+'-'+ateMes;
+  const f = filtrarRelatorio(rel, { periodo:'personalizado', de:inicio, ate:fim, tipo:'', categoria:'' });
+  const saldoAnterior = conselhoModo === 'mes'
+    ? (bal.linhas.length > 1 ? bal.linhas[bal.linhas.length-2].saldoSeguinte : bal.saldoAnteriorAno)
+    : bal.saldoAnteriorAno;
+  const linhasMes = conselhoModo === 'mes' ? bal.linhas.slice(-1) : bal.linhas;
+  let despesas = (rel.despesasDetalhadas || []).map(x=>Object.assign({tipo:'despesa'},x));
+  if (!despesas.length && !ehConselho()) {
+    try { const d = await api('lancamentos',{tipo:'despesa',limite:5000}); despesas=(d&&d.itens)||[]; } catch(e) {}
   }
-  const filtrosSaidas=Object.assign({},filtros,{tipo:'',categoria:'',
-    mesesBase:((rr.meses||[]).map(m=>m.mes))});
-  despesas=filtrarLancamentosRelatorio(despesas,filtrosSaidas,'despesa')
-    .slice().sort((a,b)=>String(a.dataISO||'').localeCompare(String(b.dataISO||'')));
-  const totalSaidasDetalhadas=despesas.reduce((soma,x)=>soma+Number(x.valor||0),0);
-  const tab=(t,itens)=>'<h3>'+t+'</h3><table><thead><tr><th>Categoria</th><th>Total</th></tr></thead><tbody>'+
-    ((itens||[]).map(x=>'<tr><td>'+esc(x.categoria)+'</td><td>'+moedaReal(x.total)+'</td></tr>').join('') ||
+  despesas = despesas.filter(x=>{
+    const chave=String(x.dataISO||'').slice(0,7); return chave>=inicio && chave<=fim;
+  }).slice().sort((a,b)=>String(a.dataISO||'').localeCompare(String(b.dataISO||'')));
+  const rotulo = conselhoModo === 'mes' ? nomeMesChave(inicio) : 'ano de '+ano;
+  return { ano, mes:mesEscolhido, ateMes, bal, f, saldoAnterior, linhasMes, despesas, rotulo,
+    entradas:f.entradas, saidas:f.saidas, saldo:saldoAnterior+f.entradas-f.saidas };
+}
+function tabelasConselhoFiscal(d, paraImprimir) {
+  const m = paraImprimir ? moedaReal : moeda;
+  const tabCats = (titulo,itens)=>'<h3>'+titulo+'</h3><table><thead><tr><th>Categoria</th><th class="valor-coluna">Total</th></tr></thead><tbody>'+
+    ((itens||[]).map(x=>'<tr><td>'+esc(x.categoria)+'</td><td class="valor-coluna"><b>'+m(x.total)+'</b></td></tr>').join('') ||
      '<tr><td colspan="2">Sem valores neste período.</td></tr>')+'</tbody></table>';
-  return { titulo:'Extrato para o Conselho / Conselho Fiscal — '+f.rotulo, tipoRelatorio:'conselho', corpo:
-    '<p><em>Entradas agregadas por categoria, sem nomes de dizimistas. Saídas detalhadas como foram lançadas: data, categoria, destino/descrição e valor.</em></p>'+
-    '<p><strong>Período:</strong> '+esc(f.rotulo)+'</p>'+
-    (conta?'<h3>Conta rápida do mês</h3><p style="font-size:1.1rem"><strong>'+esc(conta.texto)+'</strong></p>'
-      :'<h3>Conta do período</h3><p style="font-size:1.1rem"><strong>Entradas '+moedaReal(f.entradas)+' − Saídas '+moedaReal(f.saidas)+' = Saldo do período '+moedaReal(f.saldoFiltro)+'</strong></p>')+
-    tab('Entradas — todas as categorias',f.receitas)+graficoBarrasPdf('Gráfico — Entradas por categoria',f.receitas,'#1b7a4d')+
-    tab('Saídas — todas as categorias',f.despesas)+graficoBarrasPdf('Gráfico — Saídas por categoria',f.despesas,'#b03a2e')+
-    '<h3>Saídas detalhadas — como foram lançadas</h3><table><thead><tr><th>Data</th><th>Categoria</th><th>Destino / descrição</th><th>Valor</th></tr></thead><tbody>'+
-    (despesas.map(x=>'<tr><td>'+esc(x.data||isoParaBR(x.dataISO))+'</td><td>'+esc(x.categoria||'')+'</td><td>'+esc(x.descricao||'')+'</td><td>− '+moedaReal(x.valor)+'</td></tr>').join('') ||
-     '<tr><td colspan="4">Sem saídas neste período.</td></tr>')+
-    '</tbody></table><table><tbody><tr class="folha-total"><td>Total das saídas detalhadas</td><td>− '+moedaReal(totalSaidasDetalhadas)+'</td></tr></tbody></table>'+
-    graficoMesesPdf(f.meses)+
-    '<h3>Mês a mês</h3><table><thead><tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Acumulado do período</th></tr></thead><tbody>'+
-    (f.meses.map(m=>'<tr><td>'+esc(nomeMesChave(m.mes))+'</td><td>'+moedaReal(m.entradas)+'</td><td>'+moedaReal(m.saidas)+'</td><td>'+moedaReal(m.acumuladoFiltro)+'</td></tr>').join('') ||
-     '<tr><td colspan="4">Sem meses neste período.</td></tr>')+'</tbody></table>'+
-    '<div class="folha-assinatura"><span></span>Tesouraria IPVP</div>' };
+  return '<h3>Resumo — '+esc(d.rotulo)+'</h3><table><tbody>'+
+    '<tr><td>Saldo anterior</td><td class="valor-coluna">'+m(d.saldoAnterior)+'</td></tr>'+
+    '<tr><td>+ Entradas</td><td class="valor-coluna valor-entrada">'+m(d.entradas)+'</td></tr>'+
+    '<tr><td>− Saídas</td><td class="valor-coluna valor-saida">'+m(d.saidas)+'</td></tr>'+
+    '<tr class="folha-total"><td>= Saldo</td><td class="valor-coluna">'+m(d.saldo)+'</td></tr></tbody></table>'+
+    '<h3>Mês a mês</h3><table><thead><tr><th>Mês</th><th class="valor-coluna">Entradas</th><th class="valor-coluna">Saídas</th><th class="valor-coluna">Saldo</th></tr></thead><tbody>'+
+    d.linhasMes.map(l=>'<tr><td>'+esc(l.nomeMes)+' de '+d.ano+'</td><td class="valor-coluna valor-entrada">'+m(l.entradas)+'</td><td class="valor-coluna valor-saida">'+m(l.saidas)+'</td><td class="valor-coluna"><b>'+m(l.saldoSeguinte)+'</b></td></tr>').join('')+
+    '</tbody></table>'+
+    tabCats('Entradas por categoria', d.f.receitas)+
+    (paraImprimir ? graficoBarrasPdf('Gráfico — Entradas por categoria', d.f.receitas, '#1565d8') : '')+
+    tabCats('Saídas por categoria', d.f.despesas)+
+    '<h3>Todas as despesas do período</h3><table><thead><tr><th>Data</th><th>Categoria</th><th>Destino / descrição</th><th class="valor-coluna">Valor</th></tr></thead><tbody>'+
+    (d.despesas.map(x=>'<tr><td>'+esc(x.data||isoParaBR(x.dataISO))+'</td><td>'+esc(x.categoria||'')+'</td><td>'+esc(x.descricao||'')+'</td><td class="valor-coluna valor-saida">− '+m(x.valor)+'</td></tr>').join('') ||
+     '<tr><td colspan="4">Sem despesas neste período.</td></tr>')+
+    '<tr class="folha-total"><td colspan="3">Total das despesas</td><td class="valor-coluna">− '+m(d.despesas.reduce((t,x)=>t+(Number(x.valor)||0),0))+'</td></tr></tbody></table>';
+}
+async function gerarConselhoFiscal() {
+  const d = await dadosConselhoFiscal();
+  const titulo = 'Relatório de Prestação de Contas ao Conselho Fiscal — ' +
+    (conselhoModo==='mes' ? d.rotulo : 'Ano de '+d.ano);
+  return { titulo, tipoRelatorio:'conselho', corpo:
+    '<div class="conselho-identificacao"><p><strong>Igreja Presbiteriana em Várzea do Poço</strong><br>'+
+    'Av. Durval Gama, 17 — Centro, Várzea do Poço-BA · CNPJ 03.507.028/0001-08</p>'+
+    '<p><strong>'+esc(titulo)+'</strong></p></div>'+
+    '<p>Com alegria e gratidão ao Senhor, o Conselho da Igreja, juntamente com a Tesouraria, vem prestar contas '+
+    'ao Conselho Fiscal referentes a '+esc(d.rotulo)+'. A Palavra nos ensina que dos administradores se requer '+
+    'fidelidade (1 Coríntios 4.2); por isso apresentamos, com transparência, as entradas, as saídas e o saldo do período.</p>'+
+    tabelasConselhoFiscal(d,true)+
+    '<div class="assinaturas-relatorio">'+
+    '<div class="folha-assinatura"><span></span>Pr. Fredson Fagundes Cerqueira<br><small>Presidente do Conselho</small></div>'+
+    '<div class="folha-assinatura"><span></span>Jucirene Lopes da Silva Cunha<br><small>Tesoureira</small></div></div>' };
 }
 
-/* Áreas do sistema antigo dentro de Relatórios: Presbitério e Conselho Fiscal. */
+/* Áreas dentro de Relatórios: Presbitério, Conselho Fiscal e Conselho da Igreja. */
 function preencherSelectMesAno(selMes, selAno, comTodoAno) {
   const meses = mesesResumoAtual();
   const anos = [...new Set(meses.map(m=>m.mes.slice(0,4)))];
@@ -2900,8 +2810,8 @@ function preencherSelectMesAno(selMes, selAno, comTodoAno) {
 }
 function tabelaMovimentoHtml(mov, titulo) {
   const pct = v => String(v).replace('.',',')+'%';
-  const linha = (nome,valor,percentual,classe='')=>'<tr class="'+classe+'"><td>'+esc(nome)+'</td><td>'+moeda(valor)+'</td><td>'+(percentual==null?'':pct(percentual))+'</td></tr>';
-  return '<h4>'+esc(titulo)+'</h4><table><thead><tr><th>Itens</th><th>Valores</th><th>%</th></tr></thead><tbody>'+
+  const linha = (nome,valor,percentual,classe='')=>'<tr class="'+classe+'"><td>'+esc(nome)+'</td><td class="valor-coluna">'+moeda(valor)+'</td><td>'+(percentual==null?'':pct(percentual))+'</td></tr>';
+  return '<h4>'+esc(titulo)+'</h4><table><thead><tr><th>Itens</th><th class="valor-coluna">Valores</th><th>%</th></tr></thead><tbody>'+
     linha('Saldo Anterior',mov.saldoAnterior,null)+
     '<tr class="pnob-secao"><td colspan="3">Receitas</td></tr>'+
     mov.receitas.map(x=>linha(x.categoria,x.total,x.percentual)).join('')+
@@ -2909,29 +2819,27 @@ function tabelaMovimentoHtml(mov, titulo) {
     '<tr class="pnob-secao"><td colspan="3">Despesas</td></tr>'+
     mov.despesas.map(x=>linha(x.categoria,x.total,x.percentual)).join('')+
     linha('Total da Despesa',mov.totalDespesa,null,'folha-total')+
-    linha('Saldo para o período seguinte',mov.saldoSeguinte,null,'folha-total')+
+    linha('Saldo para o ano seguinte',mov.saldoSeguinte,null,'folha-total')+
     '</tbody></table>';
 }
-function renderizarAreasRelatorio() {
+async function renderizarAreasRelatorio() {
   if (!$('pnob-previa') || !dadosRelatorios) return;
-  if ($('presb-busca-card')) $('presb-busca-card').hidden = ehConselho(); // conselho: sem entradas individuais
-  preencherSelectMesAno($('pnob-mes'), $('pnob-ano'), true);
+  if ($('presb-busca-card')) $('presb-busca-card').hidden = ehConselho();
+  preencherSelectMesAno(null, $('pnob-ano'), false);
   preencherSelectMesAno($('conselho-ate-mes'), $('conselho-ano'), false);
-  const mov = movimentoFinanceiro(dadosRelatorios, $('pnob-ano').value, $('pnob-mes').value);
-  $('pnob-previa').innerHTML = tabelaMovimentoHtml(mov,
-    'MOVIMENTO FINANCEIRO ' + (mov.mes ? NOMES_MESES_UI[mov.mes-1].toUpperCase()+'/' : 'ANO ') + mov.ano);
-  const bal = balanceteConselho(dadosRelatorios.resumo, $('conselho-ano').value, $('conselho-ate-mes').value);
-  $('conselho-previa').innerHTML = '<h4>CONSELHO FISCAL - BALANCETE ACUMULADO</h4>'+
-    '<table><thead><tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Saldo p/ Mês Seguinte</th></tr></thead><tbody>'+
-    bal.linhas.map(l=>'<tr><td>'+esc(l.nomeMes)+'</td><td>'+moeda(l.entradas)+'</td><td>'+moeda(l.saidas)+'</td><td><b>'+moeda(l.saldoSeguinte)+'</b></td></tr>').join('')+
-    '</tbody></table>';
-  ['pnob-mes','pnob-ano','conselho-ate-mes','conselho-ano'].forEach(id=>{ if($(id)) $(id).onchange=()=>renderizarAreasRelatorio(); });
+  document.querySelectorAll('[data-conselho-modo]').forEach(b=>b.classList.toggle('ativo',b.dataset.conselhoModo===conselhoModo));
+  if ($('conselho-campo-mes')) $('conselho-campo-mes').hidden = conselhoModo !== 'mes';
+  const mov = movimentoFinanceiro(dadosRelatorios, $('pnob-ano').value, '');
+  $('pnob-previa').innerHTML = tabelaMovimentoHtml(mov, 'MOVIMENTO FINANCEIRO ANO ' + mov.ano);
+  const d = await dadosConselhoFiscal();
+  if ($('conselho-previa')) $('conselho-previa').innerHTML = tabelasConselhoFiscal(d,false);
+  ['pnob-ano','conselho-ate-mes','conselho-ano'].forEach(id=>{ if($(id)) $(id).onchange=()=>renderizar(); });
 }
 async function filtrarPresbiterio() {
   if (ehConselho()) return;
   const de = $('presb-data-inicial').value, ate = $('presb-data-final').value;
   presbFiltro = { busca: $('presb-contribuinte').value.trim(), dataInicial: de, dataFinal: ate };
-  objetivoRelatorio = 'filtro';
+  objetivoRelatorio = 'igreja';
   if (de || ate) {
     $('rel-filtro-periodo').value = 'personalizado';
     if (de) $('rel-de').value = de.slice(0,7);
@@ -2939,71 +2847,23 @@ async function filtrarPresbiterio() {
   }
   $('rel-filtro-tipo').value = 'receita';
   $('rel-filtro-categoria').value = $('presb-categoria').value;
-  document.querySelectorAll('[data-rel-preset]').forEach(x=>x.classList.remove('ativo'));
   renderizar();
   $('presb-resultado').innerHTML = '<p class="muted">Filtrando entradas…</p>';
   try {
-    const d = await api('lancamentos', { tipo:'receita', limite:500 });
+    const d = await api('lancamentos', { tipo:'receita', limite:5000 });
     const filtros = filtrosRelatorioTela();
     filtros.mesesBase = mesesResumoAtual().map(m=>m.mes);
     const itens = filtrarLancamentosRelatorio((d&&d.itens)||[], filtros, 'receita')
       .slice().sort((a,b)=>String(a.dataISO||'').localeCompare(String(b.dataISO||'')));
     const total = itens.reduce((soma,x)=>soma+(Number(x.valor)||0),0);
-    $('presb-resultado').innerHTML = '<table><thead><tr><th>Data</th><th>Nome</th><th>Cat.</th><th>Valor</th></tr></thead><tbody>'+
-      (itens.map(x=>'<tr><td>'+esc(x.data||isoParaBR(x.dataISO))+'</td><td>'+esc(x.descricao||'')+'</td><td>'+esc(x.categoria||'')+'</td><td>'+moeda(x.valor)+'</td></tr>').join('') ||
+    $('presb-resultado').innerHTML = '<table><thead><tr><th>Data</th><th>Nome</th><th>Categoria</th><th class="valor-coluna">Valor</th></tr></thead><tbody>'+
+      (itens.map(x=>'<tr><td>'+esc(x.data||isoParaBR(x.dataISO))+'</td><td>'+esc(x.descricao||'')+'</td><td>'+esc(x.categoria||'')+'</td><td class="valor-coluna valor-entrada">'+moeda(x.valor)+'</td></tr>').join('') ||
        '<tr><td colspan="4">Sem entradas neste filtro.</td></tr>')+
-      '<tr class="folha-total"><td colspan="3">Total ('+itens.length+' entrada(s))</td><td>'+moeda(total)+'</td></tr></tbody></table>'+
-      '<p class="muted">Este filtro também vale para Imprimir / salvar PDF e Enviar por e-mail abaixo.</p>';
+      '<tr class="folha-total"><td colspan="3">Total ('+itens.length+' entrada(s))</td><td class="valor-coluna">'+moeda(total)+'</td></tr></tbody></table>'+
+      '<p class="muted">Este filtro também vale para gerar o relatório abaixo.</p>';
   } catch(e){ $('presb-resultado').innerHTML = '<p class="erro">'+esc(e.message)+'</p>'; }
 }
 if ($('presb-filtrar')) $('presb-filtrar').onclick = filtrarPresbiterio;
-function gerarMovimentoPnob() {
-  const mov = movimentoFinanceiro(dadosRelatorios||{}, $('pnob-ano')?$('pnob-ano').value:'', $('pnob-mes')?$('pnob-mes').value:'');
-  const titulo = 'Prestação de Contas PNOB — ' + (mov.mes ? NOMES_MESES_UI[mov.mes-1]+' de ' : 'Ano de ') + mov.ano;
-  // Na folha impressa os valores vão sempre visíveis (moedaReal via troca temporária não é necessária:
-  // tabelaMovimentoHtml usa moeda() da tela; aqui remontamos com moedaReal).
-  const visivelAntes = valoresVisiveis; valoresVisiveis = true;
-  const corpo = tabelaMovimentoHtml(mov, 'MOVIMENTO FINANCEIRO ' + (mov.mes ? NOMES_MESES_UI[mov.mes-1].toUpperCase()+'/' : 'ANO ') + mov.ano);
-  valoresVisiveis = visivelAntes;
-  return { titulo, tipoRelatorio:'pnob', corpo };
-}
-if ($('pnob-imprimir')) $('pnob-imprimir').onclick = () => {
-  if ($('pnob-mes') && $('pnob-mes').value) { const r=gerarMovimentoPnob(); imprimirFolha(r.titulo,r.corpo); }
-  else { const r=gerarPnobPdf(); imprimirFolha(r.titulo,r.corpo); }
-};
-function gerarConselhoFiscal(oficial) {
-  const ano = $('conselho-ano') ? $('conselho-ano').value : '';
-  const ateMes = $('conselho-ate-mes') ? $('conselho-ate-mes').value : '12';
-  const bal = balanceteConselho((dadosRelatorios||{}).resumo, ano, ateMes);
-  const balHtml = '<h3>CONSELHO FISCAL - BALANCETE ACUMULADO</h3>'+
-    '<p>Saldo anterior ao ano: <strong>'+moedaReal(bal.saldoAnteriorAno)+'</strong></p>'+
-    '<table><thead><tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Saldo p/ Mês Seguinte</th></tr></thead><tbody>'+
-    bal.linhas.map(l=>'<tr><td>'+esc(l.nomeMes)+'</td><td>'+moedaReal(l.entradas)+'</td><td>'+moedaReal(l.saidas)+'</td><td><b>'+moedaReal(l.saldoSeguinte)+'</b></td></tr>').join('')+
-    '<tr class="folha-total"><td>Total até '+esc(NOMES_MESES_UI[bal.ateMes-1])+'</td><td>'+moedaReal(bal.entradas)+'</td><td>'+moedaReal(bal.saidas)+'</td><td>'+moedaReal(bal.saldoFinal)+'</td></tr></tbody></table>';
-  if (!oficial) return { titulo:'RELATÓRIO - CONSELHO FISCAL — até '+NOMES_MESES_UI[bal.ateMes-1]+' de '+bal.ano,
-    tipoRelatorio:'conselho', corpo: balHtml };
-  const f = filtrarRelatorio(dadosRelatorios||{}, { periodo:'personalizado',
-    de: bal.ano+'-01', ate: bal.ano+'-'+String(bal.ateMes).padStart(2,'0'), tipo:'', categoria:'' });
-  const tab = (t,itens)=>'<h3>'+t+'</h3><table><thead><tr><th>Categoria</th><th>Total</th></tr></thead><tbody>'+
-    ((itens||[]).map(x=>'<tr><td>'+esc(x.categoria)+'</td><td>'+moedaReal(x.total)+'</td></tr>').join('') ||
-     '<tr><td colspan="2">Sem valores neste período.</td></tr>')+'</tbody></table>';
-  const fim = bal.ano+'-'+String(bal.ateMes).padStart(2,'0')+'-31';
-  const despesas = ((dadosRelatorios||{}).despesasDetalhadas||[])
-    .filter(x=>String(x.dataISO||'')>=bal.ano+'-01-01' && String(x.dataISO||'')<=fim)
-    .slice().sort((a,b)=>String(a.dataISO||'').localeCompare(String(b.dataISO||'')));
-  const pagina2 = '<div class="quebra-pagina"><h3>Categorias até '+esc(NOMES_MESES_UI[bal.ateMes-1])+' de '+bal.ano+'</h3>'+
-    '<p><em>Entradas agregadas por categoria, sem nomes de dizimistas. Saídas detalhadas como foram lançadas.</em></p>'+
-    tab('Entradas — todas as categorias',f.receitas)+tab('Saídas — todas as categorias',f.despesas)+
-    '<h3>Saídas detalhadas — como foram lançadas</h3><table><thead><tr><th>Data</th><th>Categoria</th><th>Destino / descrição</th><th>Valor</th></tr></thead><tbody>'+
-    (despesas.map(x=>'<tr><td>'+esc(x.data||isoParaBR(x.dataISO))+'</td><td>'+esc(x.categoria||'')+'</td><td>'+esc(x.descricao||'')+'</td><td>− '+moedaReal(x.valor)+'</td></tr>').join('') ||
-     '<tr><td colspan="4">Sem saídas neste período.</td></tr>')+'</tbody></table>'+
-    '<div class="folha-assinatura"><span></span>Conselho Fiscal</div>'+
-    '<div class="folha-assinatura"><span></span>Tesouraria IPVP</div></div>';
-  return { titulo:'RELATÓRIO OFICIAL - CONSELHO FISCAL — até '+NOMES_MESES_UI[bal.ateMes-1]+' de '+bal.ano,
-    tipoRelatorio:'conselho', corpo: balHtml + pagina2 };
-}
-if ($('conselho-imprimir')) $('conselho-imprimir').onclick = () => { const r=gerarConselhoFiscal(false); imprimirFolha(r.titulo,r.corpo); };
-if ($('conselho-imprimir-oficial')) $('conselho-imprimir-oficial').onclick = () => { const r=gerarConselhoFiscal(true); imprimirFolha(r.titulo,r.corpo); };
 
 /* Extrato anual Presbitério/PNOB no modelo oficial CSM-IPB salvo no app
    (modelo-pnob.xlsx): PDF replica a seção financeira do formulário;
@@ -3060,67 +2920,11 @@ async function baixarPnobXlsx(){
 }
 
 
-/* ---------------- Enviar relatório por e-mail (anexo PDF/XLSX) ----------------
-   Um só botão: envia o objetivo/filtro escolhido. Destino: e-mail do Pr. Fredson já
-   preenchido, ou outro e-mail digitado. Sempre confirma o destino antes
-   de enviar. PDF é gerado no servidor (Apps Script) a partir da mesma
-   folha da impressão; XLSX PNOB vai em base64 do arquivo gerado aqui. */
-const EMAIL_PASTOR = 'fredsonfagundesmairi@gmail.com';
-function destinoEmailRelatorio() {
-  const campo = $('rel-email-destino');
-  const destino = campo ? campo.value.trim() : EMAIL_PASTOR;
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(destino)) throw new Error('Confira o e-mail de destino: parece incompleto.');
-  return destino;
-}
-function nomeArquivoRelatorio(titulo, extensao) {
-  const base = String(titulo || 'relatorio').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'relatorio';
-  return base + '.' + extensao;
-}
-function bytesParaBase64(bytes) {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
-async function enviarRelatorioEmail(gerar, botao) {
-  const textoOriginal = botao ? botao.textContent : '';
-  try {
-    const destino = destinoEmailRelatorio();
-    if (botao) { botao.disabled = true; botao.textContent = 'Preparando anexo…'; }
-    const r = await gerar();
-    const nomeArquivo = r.nomeArquivo || nomeArquivoRelatorio(r.titulo, r.anexoBase64 ? 'xlsx' : 'pdf');
-    const ok = await confirmarAcao('Enviar por e-mail?',
-      r.titulo + '\nAnexo: ' + nomeArquivo + '\nPara: ' + destino, 'Enviar agora');
-    if (!ok) { mostrarToast('Envio cancelado. Nada foi enviado.'); return; }
-    if (botao) botao.textContent = 'Enviando…';
-    const payload = { destino, titulo: r.titulo, tipoRelatorio: r.tipoRelatorio || 'relatorio', nomeArquivo };
-    if (r.anexoBase64) { payload.anexoBase64 = r.anexoBase64; payload.mime = r.mime; }
-    else payload.html = folhaRelatorioHtml(r.titulo, r.corpo);
-    const resp = await api('relatorio-email', payload);
-    mostrarToast(modoDemo ? 'Demonstração: e-mail simulado para ' + destino + ' (nada saiu de verdade).'
-      : 'Relatório enviado para ' + ((resp && resp.destino) || destino) + ' com o anexo ' + nomeArquivo + '.');
-  } catch (e) { mostrarToast('Não consegui enviar: ' + (e.message || e)); }
-  finally { if (botao) { botao.disabled = false; botao.textContent = textoOriginal; } }
-}
-/* Um único imprimir/enviar: gera conforme objetivo + filtro da tela. */
+/* Gerar relatório: imprimir/salvar PDF ou baixar XLSX do Presbitério. */
 async function gerarRelatorioAtual(){
-  switch(objetivoRelatorio){
-    case 'entradas': return gerarExtratoTipo('receita','Extrato de Entradas');
-    case 'saidas': return gerarExtratoTipo('despesa','Extrato de Saídas');
-    case 'dizimos': return gerarExtratoTipo('receita','Extrato de Dízimos');
-    case 'conselho': return gerarExtratoConselho();
-    case 'pnob': {
-      if($('rel-formato-pnob') && $('rel-formato-pnob').value==='xlsx'){
-        const {d,bytes}=await gerarPnobXlsxBytes();
-        return { titulo:'Extrato anual Presbitério (PNOB) '+d.ano+' — XLSX no modelo oficial',
-          tipoRelatorio:'pnob-xlsx', nomeArquivo:'FINANCEIRO-'+d.ano+'-PNOB-IPVP.xlsx',
-          mime:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          anexoBase64:bytesParaBase64(bytes) };
-      }
-      return gerarPnobPdf();
-    }
-    default: return gerarRelatorioMesAno();
-  }
+  if (objetivoRelatorio === 'conselho') return gerarConselhoFiscal();
+  if (objetivoRelatorio === 'pnob') return gerarPnobPdf();
+  return gerarRelatorioMesAno();
 }
 const btnRelPdf=document.getElementById('rel-pdf');
 if(btnRelPdf) btnRelPdf.onclick=async()=>{
@@ -3135,10 +2939,6 @@ if(btnRelPdf) btnRelPdf.onclick=async()=>{
   }catch(e){ mostrarToast('Não consegui gerar: '+(e.message||e)); }
   finally{ btnRelPdf.disabled=false; btnRelPdf.textContent=textoOriginal; renderizar(); }
 };
-const btnRelEmail=document.getElementById('rel-email-pdf');
-if(btnRelEmail) btnRelEmail.onclick=()=>enviarRelatorioEmail(()=>gerarRelatorioAtual(),btnRelEmail);
-const btnLancEmail = document.getElementById('lanc-email');
-if (btnLancEmail) btnLancEmail.onclick = () => enviarRelatorioEmail(() => gerarExtratoLancamentos(), btnLancEmail);
 
 /* ---------------- Histórico 2026 (relatório; conselho pode ver) ---------------- */
 async function carregarHistorico() {
@@ -3284,7 +3084,7 @@ $('saldo-form').onsubmit = async ev => {
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20261224-tesouraria2-24';
+const VERSAO_APP = '20261224-tesouraria2-25';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });

@@ -707,3 +707,91 @@ span.barra-des{background:linear-gradient(90deg,#ff8a5c,#e63b2e)}
 /* FIN24 barra: Início · Despesas · Receitas · Recibos · Relatórios */
 .barra{grid-template-columns:repeat(5,minmax(0,1fr))!important}
 .barra.barra-conselho{grid-template-columns:minmax(0,1fr)!important;width:min(220px,calc(100% - 16px))!important}
+
+/* FIN25: início enxuto, tabelas por mês e relatórios em 3 pílulas */
+.topo-mais{margin-left:auto;min-width:52px;padding:0 12px;font-weight:900;letter-spacing:2px}
+.topo .pilula#tema{margin-left:0}
+#painel:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+#painel .cartao{margin:0;min-width:0}
+.saldo-card{padding:22px}
+.saldo-topo{display:flex;justify-content:space-between;gap:14px;align-items:flex-start}
+.saldo-rotulo{display:block;font-size:15px;font-weight:700;opacity:.86}
+.saldo-periodo-rotulo{display:block;margin-top:2px;font-size:clamp(19px,3vw,25px);line-height:1.15;text-transform:capitalize}
+.saldo-controles{display:flex;gap:8px;align-items:center;flex:0 0 auto}
+.saldo-escolha{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border-radius:999px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);backdrop-filter:blur(14px)}
+.saldo-escolha button{min-height:40px;padding:0 15px;border:0;border-radius:999px;background:transparent;color:inherit;font-weight:800}
+.saldo-escolha button.ativo{background:#fff;color:#0a2540;box-shadow:0 6px 16px rgba(0,0,0,.22)}
+.saldo-card h2{font-size:clamp(40px,9.5vw,76px);line-height:1.02;letter-spacing:-.035em;white-space:nowrap;margin:18px 0 12px}
+.saldo-linhas{display:grid;gap:2px}
+.saldo-linhas p{display:flex;justify-content:space-between;gap:16px;align-items:baseline;margin:0;padding:3px 0;line-height:1.25}
+.saldo-linhas span{opacity:.86}
+.saldo-linhas strong{white-space:nowrap;font-size:clamp(17px,2.6vw,22px)}
+.saldo-entrada,.valor-entrada{color:#7cc4ff}
+.saldo-saida,.valor-saida{color:#ff9d8a}
+.valor-entrada{color:#1565d8}.valor-saida{color:#c62828}
+:root[data-tema=escuro] .valor-entrada{color:#7cc4ff}
+:root[data-tema=escuro] .valor-saida{color:#ff9d8a}
+.inicio-graficos h3{margin:0;font-size:21px}
+.inicio-graficos .muted{margin:3px 0 8px;text-transform:capitalize}
+.inicio-categorias{display:grid;gap:6px}
+.barra-rec{fill:#2f80ed}.ponto-rec{background:#2f80ed}
+span.barra-rec{background:linear-gradient(90deg,#56ccf2,#1565d8)}
+.importar-aba{width:100%;margin-top:14px;min-height:52px;border-radius:18px!important;font-weight:800}
+.tabela-lancamentos{overflow-x:auto}
+.tabela-tipo{min-width:620px}
+.tabela-tipo th,.tabela-tipo td{text-align:left;vertical-align:top}
+.tabela-tipo .valor-coluna,.relatorios-cartao .valor-coluna{text-align:right;white-space:nowrap}
+.tabela-tipo .data-coluna{white-space:nowrap}
+.tabela-tipo .acoes-coluna{white-space:nowrap;text-align:right}
+.mes-separador{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 18px;align-items:baseline;margin:20px 0 8px;padding:11px 14px;border-radius:14px;background:linear-gradient(120deg,rgba(21,101,216,.12),rgba(201,162,39,.16));border:1px solid rgba(21,101,216,.20)}
+.mes-separador strong{text-transform:capitalize;font-size:17px}
+.mes-separador span{font-size:14px;white-space:nowrap}
+:root[data-tema=escuro] .mes-separador{background:linear-gradient(120deg,rgba(124,196,255,.14),rgba(240,194,104,.12));border-color:rgba(255,255,255,.16)}
+.rel-pilulas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0 6px}
+.rel-pilulas button{min-height:52px;padding:8px 10px;border-radius:999px;border:1px solid rgba(14,77,100,.30);background:rgba(255,255,255,.55);color:inherit;font-weight:850;line-height:1.15;box-shadow:0 8px 20px -14px rgba(10,37,64,.55),inset 0 1px 0 #fff}
+.rel-pilulas button.ativo{background:linear-gradient(120deg,#0e4d64,#1565d8);color:#fff;border-color:transparent;box-shadow:0 12px 24px -12px rgba(21,101,216,.75)}
+:root[data-tema=escuro] .rel-pilulas button{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.22)}
+.rel-area{margin-top:14px}
+.rel-area[hidden]{display:none!important}
+.rel-modo{background:rgba(14,77,100,.08);border-color:rgba(14,77,100,.22);max-width:280px;margin:10px 0}
+.rel-modo button.ativo{background:#0e4d64;color:#fff}
+:root[data-tema=escuro] .rel-modo{background:rgba(255,255,255,.08)}
+.relatorios-cartao table th,.relatorios-cartao table td{text-align:left}
+.relatorios-cartao .valor-coluna{text-align:right!important}
+.historico-relatorios{margin-top:18px}
+.rel-saida-acoes{grid-template-columns:1fr}
+.conselho-identificacao{border-bottom:2px solid #c9a24b;padding-bottom:10px;margin-bottom:14px;line-height:1.5}
+.assinaturas-relatorio{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:18px}
+.assinaturas-relatorio .folha-assinatura{margin-top:54px}
+@media(min-width:700px){
+  .inicio-categorias{grid-template-columns:1fr 1fr;column-gap:34px;align-items:start}
+  .saldo-linhas{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 22px}
+  .saldo-linhas p{display:block}
+  .saldo-linhas span,.saldo-linhas strong{display:block}
+}
+@media(min-width:980px){
+  #painel:not([hidden]){grid-template-columns:minmax(360px,.85fr) minmax(0,1.15fr);gap:18px}
+  .saldo-card{position:sticky;top:96px}
+  .saldo-linhas{grid-template-columns:1fr}
+  .saldo-linhas p{display:flex}
+  .inicio-categorias{grid-template-columns:1fr}
+}
+@media(min-width:1280px){.inicio-categorias{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){
+  main{padding:12px}
+  .saldo-card{padding:18px}
+  .saldo-topo{gap:8px}
+  .saldo-escolha button{padding:0 11px;min-height:38px}
+  .saldo-card .olho{width:42px;height:42px}
+  .saldo-card h2{font-size:clamp(36px,11vw,52px)}
+  .mes-separador span{white-space:normal}
+  .rel-pilulas{gap:6px}
+  .rel-pilulas button{font-size:13.5px;padding:8px 5px}
+  .assinaturas-relatorio{grid-template-columns:1fr;gap:6px}
+  .graf-cat{grid-template-columns:minmax(0,1fr) auto}
+  .graf-cat b{white-space:nowrap}
+}
+@media(max-height:560px) and (min-width:700px){
+  .saldo-card{position:static}
+  .saldo-card h2{font-size:52px;margin:10px 0 6px}
+}

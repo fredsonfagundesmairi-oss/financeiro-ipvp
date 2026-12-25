@@ -7,11 +7,11 @@
 <meta name="application-name" content="Tesouraria IPVP 2.0">
 <meta name="apple-mobile-web-app-title" content="Tesouraria">
 <title>Tesouraria IPVP 2.0 — Versão 2.0 · 2027</title>
-<link rel="manifest" href="manifest.webmanifest?v=20261224-tesouraria2-24">
-<link rel="apple-touch-icon" href="icone-180.png?v=20261224-tesouraria2-24">
-<link rel="icon" href="icone-192.png?v=20261224-tesouraria2-24">
+<link rel="manifest" href="manifest.webmanifest?v=20261224-tesouraria2-25">
+<link rel="apple-touch-icon" href="icone-180.png?v=20261224-tesouraria2-25">
+<link rel="icon" href="icone-192.png?v=20261224-tesouraria2-25">
 <script>try{var t=localStorage.getItem('tesouraria2-tema');if(t==='escuro')document.documentElement.dataset.tema='escuro';}catch(e){}</script>
-<link rel="stylesheet" href="styles.css?v=20261224-tesouraria2-24">
+<link rel="stylesheet" href="styles.css?v=20261224-tesouraria2-25">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -35,7 +35,7 @@
 <header class="topo">
   <img src="logo-ipvp-branca.png" alt="Igreja Presbiteriana em Várzea do Poço" class="logo">
   <div class="topo-nome"><strong>Tesouraria IPVP 2.0</strong><small id="quem">Acesso restrito</small></div>
-  <button id="tema" class="pilula" aria-label="Alternar claro e escuro">☀/☾</button>
+  <button type="button" id="topo-mais" class="pilula topo-mais" data-atalho="mais" aria-label="Mais opções">•••</button><button id="tema" class="pilula" aria-label="Alternar claro e escuro">☀/☾</button>
 </header>
 
 <div id="demo-banner" class="demo-banner" hidden>
@@ -48,7 +48,7 @@
 </div>
 <main>
   <section id="login" class="cartao">
-    <p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 24</p>
+    <p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 25</p>
     <h1>Tesouraria IPVP 2.0</h1>
     <p class="muted">Use o usuário e a senha definidos na instalação.</p>
     <form id="login-form" method="post" action="#">
@@ -84,55 +84,29 @@
   </section>
 
   <section id="painel" hidden>
-    <div class="cartao destaque"><div class="cabecalho-cartao"><small>Saldo atual (já com o mês anterior)</small><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div><h2 id="saldo">Carregando…</h2><p id="resumo" class="muted"></p></div>
-    <div class="grade">
-      <div class="cartao"><small>Receitas no mês</small><strong id="rec-mes">R$ ••••</strong></div>
-      <div class="cartao"><small>Despesas no mês</small><strong id="des-mes">R$ ••••</strong></div>
+    <div class="cartao destaque saldo-card">
+      <div class="saldo-topo">
+        <div><small class="saldo-rotulo">Saldo</small><strong id="saldo-periodo-rotulo" class="saldo-periodo-rotulo">Ano</strong></div>
+        <div class="saldo-controles">
+          <div class="saldo-escolha" role="group" aria-label="Saldo por ano ou mês">
+            <button type="button" data-saldo-periodo="ano" class="ativo">Ano</button>
+            <button type="button" data-saldo-periodo="mes">Mês</button>
+          </div>
+          <button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button>
+        </div>
+      </div>
+      <h2 id="saldo">Carregando…</h2>
+      <div class="saldo-linhas">
+        <p><span id="saldo-anterior-rotulo">Saldo do ano anterior</span><strong id="saldo-anterior">R$ ••••</strong></p>
+        <p><span>Entradas</span><strong id="saldo-entradas" class="saldo-entrada">R$ ••••</strong></p>
+        <p><span>Saídas</span><strong id="saldo-saidas" class="saldo-saida">R$ ••••</strong></p>
+      </div>
     </div>
-    <div class="saldos-destaque">
-      <div class="saldo-mini"><small>Saldo só deste mês</small><strong id="saldo-mes">R$ ••••</strong><small class="muted">entradas − saídas do mês</small></div>
-      <div class="saldo-mini"><small>Saldo com o mês anterior</small><strong id="saldo-com-anterior">R$ ••••</strong><small class="muted">mês passado + este mês</small></div>
-    </div>
-    <div class="cartao conta-mes"><h3>Conta do mês</h3><dl id="conta-mes"></dl>
-      <div class="acoes-rapidas">
-        <button type="button" class="primario" data-atalho="lancar"><span class="icone icone-inline" aria-hidden="true"><svg><use href="#i-lancar"/></svg></span> Lançar agora</button>
-        <button type="button" class="secundario" data-atalho="mais"><span class="icone icone-inline" aria-hidden="true"><svg><use href="#i-mais"/></svg></span> Mais opções</button>
-        <button type="button" class="secundario" data-atalho="importar"><span class="icone icone-inline" aria-hidden="true"><svg><use href="#i-importar"/></svg></span> Importar extrato Sicoob (PDF)</button>
-      </div></div>
-    <button type="button" class="cartao atalho-destaque" data-abrir-historico="painel"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-historico"/></svg></span><span><strong>Histórico 2026</strong><small>Entradas, saídas e saldo do ano — por categoria e mês a mês</small></span><span aria-hidden="true">›</span></button>
-    <div class="cartao dashboard" id="dashboard"><div class="visao-geral"><h2>Visão Geral</h2><p class="muted">Acompanhamento financeiro.</p>
-      <div class="visao-filtros"><label>Mês <select id="visao-mes"></select></label><label>Ano <select id="visao-ano"></select></label></div>
-      <div class="visao-cards"><div class="visao-card visao-entradas"><small>Entradas</small><strong id="visao-entradas">R$ ••••</strong></div><div class="visao-card visao-saidas"><small>Saídas</small><strong id="visao-saidas">R$ ••••</strong></div><div class="visao-card visao-resultado"><small>Resultado (Saldo)</small><strong id="visao-resultado">R$ ••••</strong></div></div></div>
-      <div class="cabecalho-cartao"><h3>📊 Dashboard — entradas × saídas</h3>
-      <label class="dash-mes-especifico">Mês específico <select id="painel-filtro"><option value="">Ano todo</option></select></label></div>
-      <div class="dash-chips" role="group" aria-label="Período do dashboard">
-        <button type="button" data-dash-periodo="mes">Este mês</button>
-        <button type="button" data-dash-periodo="trimestre">Trimestre</button>
-        <button type="button" data-dash-periodo="semestre">Semestre</button>
-        <button type="button" data-dash-periodo="ano" class="ativo">Ano todo</button>
-        <button type="button" data-dash-periodo="personalizado">Personalizado</button>
-      </div>
-      <div class="dash-personalizado" id="dash-personalizado" hidden>
-        <label>De <input type="month" id="dash-de"></label>
-        <label>Até <input type="month" id="dash-ate"></label>
-      </div>
-      <p class="dash-rotulo muted" id="dash-rotulo" role="status"></p>
-      <div class="dash-kpis">
-        <div class="dash-kpi kpi-rec"><small>Entradas</small><strong id="painel-total-entradas" class="valor-rec">R$ ••••</strong><small class="muted" id="painel-periodo-entradas">ano todo</small><span class="dash-var" id="dash-var-entradas"></span></div>
-        <div class="dash-kpi kpi-des"><small>Saídas</small><strong id="painel-total-saidas" class="valor-des">R$ ••••</strong><small class="muted" id="painel-periodo-saidas">ano todo</small><span class="dash-var" id="dash-var-saidas"></span></div>
-        <div class="dash-kpi kpi-saldo"><small>Resultado (Saldo)</small><strong id="dash-saldo-periodo">R$ ••••</strong><small class="muted">entradas − saídas</small><span class="dash-var" id="dash-var-saldo"></span></div>
-        <div class="dash-kpi kpi-media"><small>Média mensal de entradas</small><strong id="dash-media-entradas">R$ ••••</strong><small class="muted" id="dash-media-nota">por mês no período</small><span class="dash-var"></span></div>
-      </div>
-      <p id="painel-conta-rapida" class="conta-rapida"></p>
-      <div class="dash-visoes" role="group" aria-label="Visualização do gráfico">
-        <button type="button" data-dash-visao="barras" class="ativo">Barras</button>
-        <button type="button" data-dash-visao="linha">Linha do saldo</button>
-        <button type="button" data-dash-visao="rosca">Rosca por categoria</button>
-      </div>
+    <div class="cartao grafico-cartao inicio-graficos">
+      <div class="cabecalho-cartao"><div><h3>Entradas e saídas</h3><p class="muted" id="inicio-graficos-periodo"></p></div></div>
       <div id="painel-grafico-meses" class="grafico"></div>
-      <p class="muted dash-dica">Toque numa barra para ver só aquele mês.</p></div>
-    <div class="cartao grafico-cartao"><h3>Por categoria <small class="muted" id="dash-categorias-periodo"></small></h3><div id="painel-grafico-categorias" class="grafico"></div></div>
-    <div class="cartao"><h3>Últimos lançamentos</h3><ul id="ultimos" class="lista"></ul></div>
+      <div id="painel-grafico-categorias" class="grafico"></div>
+    </div>
   </section>
 
   <section id="lancar" hidden>
@@ -172,10 +146,9 @@
       </div><div class="acoes"><button id="receita-cancelar" class="secundario" type="button">Cancelar</button><button class="primario salvar-grande" type="submit">Salvar Receita</button></div>
       <p id="receita-resultado" role="status"></p></form>
     </div>
-    <div class="cartao"><h3>Histórico de Receitas</h3>
-      <div class="hist-mes-filtros"><label>Mês <select id="receita-hist-mes"></select></label><label>Ano <select id="receita-hist-ano"></select></label></div>
-      <div class="resumo-3"><div><small>Saldo Anterior</small><strong id="receita-saldo-anterior">R$ ••••</strong></div><div><small>Entradas Mês (Filtro)</small><strong id="receita-entradas-filtro">R$ ••••</strong></div><div><small>Saldo Atualizado</small><strong id="receita-saldo-atualizado">R$ ••••</strong></div></div>
-      <p id="receita-hist-status" class="muted" role="status"></p><div id="receita-historico" class="tabela-wrap"></div>
+    <button type="button" class="secundario importar-aba" data-importar-origem="receitas"><span class="icone icone-inline" aria-hidden="true"><svg><use href="#i-importar"/></svg></span> Importar extrato Sicoob (PDF)</button>
+    <div class="cartao historico-tipo"><h3>Todas as entradas</h3>
+      <p id="receita-hist-status" class="muted" role="status"></p><div id="receita-historico" class="tabela-wrap tabela-lancamentos"></div>
     </div>
   </section>
 
@@ -192,92 +165,94 @@
       </div><div class="acoes"><button id="despesa-cancelar" class="secundario" type="button">Cancelar</button><button class="primario salvar-grande" type="submit">Salvar Despesa</button></div>
       <p id="despesa-resultado" role="status"></p></form>
     </div>
-    <div class="cartao"><h3>Histórico de Despesas</h3>
-      <div class="hist-mes-filtros"><label>Mês <select id="despesa-hist-mes"></select></label><label>Ano <select id="despesa-hist-ano"></select></label></div>
-      <div class="resumo-3"><div><small>Saldo Anterior</small><strong id="despesa-saldo-anterior">R$ ••••</strong></div><div><small>Saídas Mês (Filtro)</small><strong id="despesa-saidas-filtro">R$ ••••</strong></div><div><small>Saldo Atualizado</small><strong id="despesa-saldo-atualizado">R$ ••••</strong></div></div>
-      <p id="despesa-hist-status" class="muted" role="status"></p><div id="despesa-historico" class="tabela-wrap"></div>
+    <button type="button" class="secundario importar-aba" data-importar-origem="despesas"><span class="icone icone-inline" aria-hidden="true"><svg><use href="#i-importar"/></svg></span> Importar extrato Sicoob (PDF)</button>
+    <div class="cartao historico-tipo"><h3>Todas as saídas</h3>
+      <p id="despesa-hist-status" class="muted" role="status"></p><div id="despesa-historico" class="tabela-wrap tabela-lancamentos"></div>
     </div>
   </section>
 
   <section id="relatorios" hidden>
-    <button type="button" class="cartao atalho-destaque" data-abrir-historico="relatorios"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-historico"/></svg></span><span><strong>Histórico 2026</strong><small>Entradas, saídas e saldo do ano — por categoria e mês a mês</small></span><span aria-hidden="true">›</span></button>
-    <div class="cartao"><div class="cabecalho-cartao"><h2>Relatórios</h2><button id="sair-relatorios" class="secundario pequeno" type="button" hidden>Sair</button><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
-      <div class="rel-rapidos" aria-label="Relatórios rápidos">
-        <h3>Qual relatório você quer?</h3>
-        <p class="muted">Toque num botão: o relatório já aparece filtrado abaixo, pronto para imprimir ou enviar por e-mail no fim da tela.</p>
-        <div class="rel-rapidos-grade">
-          <button type="button" class="rel-rapido rq-completo" data-rel-preset="completo"><strong>Relatório completo</strong><small>Entradas e saídas</small></button>
-          <button type="button" class="rel-rapido rq-entradas" data-rel-preset="entradas"><strong>Só entradas</strong><small>Dízimos e ofertas</small></button>
-          <button type="button" class="rel-rapido rq-saidas" data-rel-preset="saidas"><strong>Só saídas</strong><small>Despesas</small></button>
-          <button type="button" class="rel-rapido rq-dizimos" data-rel-preset="dizimos"><strong>Só dízimos</strong><small>Entradas de dízimo</small></button>
-          <button type="button" class="rel-rapido rq-mes" data-rel-preset="mes"><strong>Um mês</strong><small>Escolher o mês</small></button>
-          <button type="button" class="rel-rapido rq-conselho" data-rel-preset="conselho"><strong>Conselho / Fiscal</strong><small>Entradas por categoria; saídas detalhadas</small></button>
-          <button type="button" class="rel-rapido rq-pnob" data-rel-preset="pnob"><strong>Presbitério (PNOB)</strong><small>Anual, modelo oficial</small></button>
-          <button type="button" class="rel-rapido rq-historico" data-rel-preset="historico"><strong>Histórico 2026</strong><small>Ano anterior</small></button>
-        </div>
+    <div class="cartao relatorios-cartao"><div class="cabecalho-cartao"><h2>Relatórios</h2><button id="sair-relatorios" class="secundario pequeno" type="button" hidden>Sair</button><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
+      <div class="rel-pilulas" role="group" aria-label="Tipo de relatório">
+        <button type="button" data-rel-objetivo="pnob" class="ativo">Presbitério</button>
+        <button type="button" data-rel-objetivo="conselho">Conselho Fiscal</button>
+        <button type="button" data-rel-objetivo="igreja">Conselho da Igreja</button>
       </div>
-      <div class="rel-filtros" aria-label="Filtro do relatório">
-        <h3>Filtrar relatório</h3>
-        <p class="muted rel-filtro-nota">O filtro vale para esta tela, para o PDF e para o e-mail. O PNOB usa o ano escolhido, por ser o formulário anual completo.</p>
-        <div class="rel-filtros-grade">
-          <label>Período
-            <select id="rel-filtro-periodo">
-              <option value="ano" selected>Ano todo</option>
-              <option value="mes">Um mês</option>
-              <option value="trimestre">Últimos 3 meses</option>
-              <option value="semestre">Últimos 6 meses</option>
-              <option value="personalizado">Personalizado</option>
-            </select>
-          </label>
-          <label id="rel-campo-ano">Ano <select id="rel-ano"></select></label>
-          <label id="rel-campo-mes" hidden>Mês do relatório <select id="rel-mes"></select></label>
-          <label id="rel-campo-de" hidden>De <input type="month" id="rel-de"></label>
-          <label id="rel-campo-ate" hidden>Até <input type="month" id="rel-ate"></label>
-          <label>Tipo
-            <select id="rel-filtro-tipo">
-              <option value="" selected>Entradas e saídas</option>
-              <option value="receita">Só entradas</option>
-              <option value="despesa">Só saídas</option>
-            </select>
-          </label>
-          <label>Categoria
-            <select id="rel-filtro-categoria">
-              <option value="" selected>Todas as categorias</option>
-              <optgroup label="Entradas">
-                <option>Dízimo</option><option>Oferta</option><option>Ofertas Específicas</option><option>Parcerias</option><option>Outras Receitas</option>
-              </optgroup>
-              <optgroup label="Saídas">
-                <option>Causas Locais</option><option>Patrimônio</option><option>Sustento Pastoral</option><option>Verba Presbiterial</option><option>Outras Despesas</option><option>Ação Social</option><option>Evangelismo Local</option>
-              </optgroup>
-            </select>
-          </label>
-          <button id="rel-filtro-limpar" class="secundario" type="button">Limpar filtro</button>
-        </div>
-        <p id="rel-filtro-resumo" class="rel-filtro-resumo" role="status"></p>
+
+      <div class="rel-area" id="presbiterio-area">
+        <h3>Presbitério (PNOB)</h3>
+        <p class="muted">Relatório anual, no modelo oficial enviado.</p>
+        <div class="form-grade"><label>Ano <select id="pnob-ano"></select></label></div>
+        <div id="pnob-previa" class="tabela-wrap"></div>
       </div>
-      <div class="grafico" id="rel-grafico-meses"></div>
-      <div class="grafico" id="rel-grafico-categorias"></div>
-      <div id="rel-conta-rapida" class="conta-rapida" role="status"></div>
-      <div id="rel-resumo"></div><div id="rel-conteudo"></div><p id="rel-cache-info" class="muted"></p><button id="sincronizar-ano-rel" class="secundario" type="button"><span class="icone icone-inline" aria-hidden="true"><svg><use href="#i-sincronizar"/></svg></span> Sincronizar ano todo</button><div class="rel-area" id="presbiterio-area"><h3>Presbitério / Área de Relatórios</h3>
-        <div id="presb-busca-card"><h4>Busca Detalhada de Entradas</h4><div class="form-grade">
+
+      <div class="rel-area" id="conselho-fiscal-area" hidden>
+        <h3>Conselho Fiscal</h3>
+        <div class="saldo-escolha rel-modo" role="group" aria-label="Conselho Fiscal por mês ou ano">
+          <button type="button" data-conselho-modo="mes" class="ativo">Mês</button>
+          <button type="button" data-conselho-modo="ano">Ano</button>
+        </div>
+        <div class="form-grade">
+          <label id="conselho-campo-mes">Mês <select id="conselho-ate-mes"></select></label>
+          <label>Ano <select id="conselho-ano"></select></label>
+        </div>
+        <div id="conselho-previa" class="tabela-wrap"></div>
+      </div>
+
+      <div class="rel-area" id="conselho-igreja-area" hidden>
+        <h3>Conselho da Igreja</h3>
+        <div class="rel-filtros" aria-label="Filtro do relatório">
+          <h4>Filtrar relatório</h4>
+          <div class="rel-filtros-grade">
+            <label>Período
+              <select id="rel-filtro-periodo">
+                <option value="ano" selected>Ano todo</option>
+                <option value="mes">Um mês</option>
+                <option value="trimestre">Últimos 3 meses</option>
+                <option value="semestre">Últimos 6 meses</option>
+                <option value="personalizado">Personalizado</option>
+              </select>
+            </label>
+            <label id="rel-campo-ano">Ano <select id="rel-ano"></select></label>
+            <label id="rel-campo-mes" hidden>Mês do relatório <select id="rel-mes"></select></label>
+            <label id="rel-campo-de" hidden>De <input type="month" id="rel-de"></label>
+            <label id="rel-campo-ate" hidden>Até <input type="month" id="rel-ate"></label>
+            <label>Tipo
+              <select id="rel-filtro-tipo">
+                <option value="" selected>Entradas e saídas</option>
+                <option value="receita">Só entradas</option>
+                <option value="despesa">Só saídas</option>
+              </select>
+            </label>
+            <label>Categoria
+              <select id="rel-filtro-categoria">
+                <option value="" selected>Todas as categorias</option>
+                <optgroup label="Entradas">
+                  <option>Dízimo</option><option>Oferta</option><option>Ofertas Específicas</option><option>Parcerias</option><option>Outras Receitas</option>
+                </optgroup>
+                <optgroup label="Saídas">
+                  <option>Causas Locais</option><option>Patrimônio</option><option>Sustento Pastoral</option><option>Verba Presbiterial</option><option>Outras Despesas</option><option>Ação Social</option><option>Evangelismo Local</option>
+                </optgroup>
+              </select>
+            </label>
+            <button id="rel-filtro-limpar" class="secundario" type="button">Limpar filtro</button>
+          </div>
+          <p id="rel-filtro-resumo" class="rel-filtro-resumo" role="status"></p>
+        </div>
+        <div id="presb-busca-card"><h4>Busca detalhada de entradas</h4><div class="form-grade">
           <label>Data Inicial <input id="presb-data-inicial" type="date"></label>
           <label>Data Final <input id="presb-data-final" type="date"></label>
           <label>Categoria <select id="presb-categoria"><option value="">Todas as categorias</option><option>Dízimo</option><option>Oferta</option><option>Ofertas Específicas</option><option>Parcerias</option><option>Outras Receitas</option></select></label>
           <label>Contribuinte <input id="presb-contribuinte" type="search" list="presb-membros-lista" autocomplete="off" placeholder="Buscar contribuinte…"><datalist id="presb-membros-lista" data-membros></datalist></label>
         </div><button id="presb-filtrar" class="primario" type="button">Filtrar</button><div id="presb-resultado" class="tabela-wrap"></div></div>
-        <h4>Prestação de Contas PNOB</h4><div class="form-grade">
-          <label>Mês <select id="pnob-mes"><option value="">Todo o Ano</option></select></label>
-          <label>Ano <select id="pnob-ano"></select></label>
-        </div><button id="pnob-imprimir" class="primario" type="button">Imprimir PNOB</button>
-        <div id="pnob-previa" class="tabela-wrap"></div>
+        <div id="rel-conta-rapida" class="conta-rapida" role="status"></div>
+        <div id="rel-resumo"></div><div id="rel-conteudo"></div>
       </div>
-      <div class="rel-area" id="conselho-fiscal-area"><h3>RELATÓRIO - CONSELHO FISCAL</h3><div class="form-grade">
-          <label>Até o Mês <select id="conselho-ate-mes"></select></label>
-          <label>Ano <select id="conselho-ano"></select></label>
-        </div><div class="acoes rel-area-acoes"><button id="conselho-imprimir" class="primario" type="button">Imprimir Relatório do Conselho Fiscal</button><button id="conselho-imprimir-oficial" class="secundario" type="button">Imprimir Relatório Oficial (2 Páginas)</button></div>
-        <div id="conselho-previa" class="tabela-wrap"></div>
-      </div>
-      <div class="rel-saida" id="rel-saida"><h3>Imprimir ou enviar este relatório</h3><p id="rel-objetivo-resumo" class="muted" role="status"></p><label id="rel-formato-pnob-campo" hidden>Formato do PNOB <select id="rel-formato-pnob"><option value="pdf" selected>PDF</option><option value="xlsx">XLSX no modelo oficial</option></select></label><div class="rel-saida-acoes"><button id="rel-pdf" class="primario" type="button">Imprimir / salvar PDF</button><button id="rel-email-pdf" class="secundario" type="button">✉ Enviar por e-mail</button></div><label class="email-destino">E-mail de destino <input id="rel-email-destino" type="email" inputmode="email" autocomplete="email" value="fredsonfagundesmairi@gmail.com"></label><p class="muted email-nota">Já vem o e-mail do Pr. Fredson; apague e digite outro se quiser. O aplicativo confirma o destino antes de enviar.</p></div>
+
+      <p id="rel-cache-info" class="muted"></p>
+      <button id="sincronizar-ano-rel" class="secundario" type="button"><span class="icone icone-inline" aria-hidden="true"><svg><use href="#i-sincronizar"/></svg></span> Sincronizar ano todo</button>
+      <div class="rel-saida" id="rel-saida"><h3>Gerar relatório</h3><p id="rel-objetivo-resumo" class="muted" role="status"></p><label id="rel-formato-pnob-campo">Formato do Presbitério <select id="rel-formato-pnob"><option value="pdf" selected>PDF</option><option value="xlsx">XLSX no modelo oficial</option></select></label><div class="rel-saida-acoes"><button id="rel-pdf" class="primario" type="button">Imprimir / salvar PDF</button></div></div>
+      <button type="button" class="cartao atalho-destaque historico-relatorios" data-abrir-historico="relatorios"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-historico"/></svg></span><span><strong>Histórico 2026</strong><small>Entradas, saídas e saldo do ano anterior</small></span><span aria-hidden="true">›</span></button>
     </div>
   </section>
 
@@ -301,7 +276,7 @@
         <button class="secundario" type="submit">Buscar</button>
       </form>
       <p id="lanc-status" class="muted" role="status"></p>
-      <ul id="lanc-lista" class="lista lista-acoes"></ul><button id="lanc-pdf" class="secundario" type="button">Imprimir / salvar extrato em PDF</button><button id="lanc-email" class="secundario" type="button">✉ Enviar extrato em PDF por e-mail</button>
+      <ul id="lanc-lista" class="lista lista-acoes"></ul><button id="lanc-pdf" class="secundario" type="button">Imprimir / salvar extrato em PDF</button>
     </div>
     <div id="lanc-editor" class="cartao confirmacao" hidden>
       <h3 id="lanc-editor-titulo">Editar lançamento</h3>
@@ -418,7 +393,7 @@
 
   <section id="importar" hidden>
     <div class="cartao">
-      <div class="cabecalho-cartao"><button type="button" class="voltar" data-voltar-mais>‹ Mais</button></div>
+      <div class="cabecalho-cartao"><button type="button" class="voltar" id="importar-voltar">‹ Voltar</button></div>
       <h2>Importar extrato Sicoob</h2>
       <p class="muted">Envie o <strong>PDF do extrato Sicoob</strong> (ou XLSX). O aplicativo reconhece data, descrição, entradas e saídas, sugere categoria e membro do dízimo e <strong>marca o que já foi lançado</strong>. Nada grava antes de você revisar e tocar em importar.</p>
       <label>Arquivo do extrato <input id="imp-arquivo" type="file" accept=".xlsx,.pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/pdf"></label>
@@ -514,19 +489,18 @@
   <section id="mais" hidden>
     <div class="cartao"><div class="cabecalho-cartao"><h2>Mais</h2><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
       <p id="mais-quem" class="muted"></p>
-      <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 24</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
-      <button type="button" class="atalho-destaque atalho-mais" data-abrir-historico="mais"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-historico"/></svg></span><span><strong>Histórico 2026</strong><small>Entradas, saídas e saldo do ano — por categoria e mês a mês</small></span><span aria-hidden="true">›</span></button>
+      <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 25</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
       <button type="button" id="mais-saldo-abertura" class="atalho-destaque atalho-mais" data-atalho="saldo-abertura" hidden><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-saldo"/></svg></span><span><strong>Saldo 2026 — abertura de 2027</strong><small>Só pastor · preparado para a virada do ano (01/01/2027)</small></span><span aria-hidden="true">›</span></button>
       <div id="mais-atalhos" class="atalhos">
+        <button type="button" data-atalho="lancar"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-lancar"/></svg></span><strong>Lançar vários</strong><small>Várias entradas ou saídas de uma vez</small></button>
         <button type="button" data-atalho="receitas"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-receitas"/></svg></span><strong>Receitas</strong><small>Dízimos, ofertas e entradas</small></button>
         <button type="button" data-atalho="despesas"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-despesas"/></svg></span><strong>Despesas</strong><small>Saídas e pagamentos</small></button>
         <button type="button" data-atalho="dizimos"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-dizimos"/></svg></span><strong>Dízimos</strong><small>Por membro, semana e mês</small></button>
-        <button type="button" data-atalho="relatorios"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-relatorios"/></svg></span><strong>Relatórios</strong><small>Totais, gráficos e PDF</small></button>
+        <button type="button" data-atalho="relatorios"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-relatorios"/></svg></span><strong>Relatórios</strong><small>Presbitério, Conselho Fiscal e Conselho da Igreja</small></button>
         <button type="button" data-atalho="lancamentos"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-lancamentos"/></svg></span><strong>Lançamentos</strong><small>Buscar, editar, excluir, comprovantes</small></button>
         <button type="button" data-atalho="recibos"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-recibos"/></svg></span><strong>Recibos</strong><small>Criar, visualizar e imprimir</small></button>
         <button type="button" data-atalho="membros"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-membros"/></svg></span><strong>Membros</strong><small>Cadastro para os dízimos</small></button>
         <button type="button" data-atalho="compromissos"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-compromissos"/></svg></span><strong>Compromissos</strong><small>Contas e parcelas recorrentes</small></button>
-        <button type="button" data-atalho="importar"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-importar"/></svg></span><strong>Importar extrato Sicoob</strong><small>PDF do banco, sem duplicar</small></button>
         <button type="button" data-atalho="logs"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-registros"/></svg></span><strong>Registros</strong><small>Quem fez o quê (logs)</small></button>
       </div>
       <div class="sincronizar-caixa"><button type="button" id="sincronizar-ano" class="primario"><span class="icone icone-inline" aria-hidden="true"><svg><use href="#i-sincronizar"/></svg></span> Sincronizar ano todo</button>
@@ -535,7 +509,7 @@
       <p id="sincronizar-status" role="status"></p><p id="cache-info" class="muted"></p></div>
       <div class="sincronizar-caixa"><button type="button" class="secundario" data-atualizar-app><span class="icone icone-inline" aria-hidden="true"><svg><use href="#i-sincronizar"/></svg></span> Atualizar aplicativo / limpar cache</button>
       <p class="muted">Se algo parecer antigo ou travado neste aparelho, toque aqui: baixa a versão mais nova e limpa o cache. Lançamentos e senhas salvas não são apagados. A versão instalada aparece no topo desta tela.</p></div>
-      <p id="mais-conselho" class="aviso-inline" hidden>Acesso do Conselho: somente relatórios (incluindo o Histórico 2026).</p>
+      <p id="mais-conselho" class="aviso-inline" hidden>Acesso do Conselho: somente relatórios.</p>
       <button id="sair" class="secundario">Sair</button>
     </div>
   </section>
@@ -562,6 +536,6 @@
   <button data-tela="recibos" id="nav-recibos"><span class="icone" aria-hidden="true"><svg><use href="#i-recibos"/></svg></span>Recibos</button>
   <button data-tela="relatorios" id="nav-relatorios"><span class="icone" aria-hidden="true"><svg><use href="#i-relatorios"/></svg></span>Relatórios</button>
 </nav>
-<script src="app.js?v=20261224-tesouraria2-24"></script>
+<script src="app.js?v=20261224-tesouraria2-25"></script>
 </body>
 </html>
