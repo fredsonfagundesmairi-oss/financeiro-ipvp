@@ -451,3 +451,41 @@ body{padding-left:0!important;padding-bottom:118px!important}
 .opcoes-email .email-destino{grid-column:1/-1}.opcoes-email .email-nota{grid-column:1/-1;margin:0}
 
 #modal-texto{white-space:pre-line}
+
+/* FIN20: dashboard moderno interativo */
+.dashboard .dash-chips,.dashboard .dash-visoes{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 4px}
+.dashboard .dash-chips button,.dashboard .dash-visoes button{min-height:48px;padding:0 18px;border-radius:999px;border:1px solid #0e4d6455;background:transparent;color:inherit;font-weight:700}
+.dashboard .dash-chips button.ativo,.dashboard .dash-visoes button.ativo{background:linear-gradient(180deg,#16779c,#0e4d64);color:#fff;border-color:transparent;box-shadow:0 10px 22px -8px rgba(14,77,100,.7),inset 0 1px 0 rgba(255,255,255,.35)}
+:root[data-tema=escuro] .dashboard .dash-chips button,:root[data-tema=escuro] .dashboard .dash-visoes button{border-color:#ffffff33;background:#ffffff0d}
+:root[data-tema=escuro] .dashboard .dash-chips button.ativo,:root[data-tema=escuro] .dashboard .dash-visoes button.ativo{background:linear-gradient(180deg,#16779c,#0e4d64)}
+.dash-mes-especifico{margin:0;min-width:190px}
+.dash-personalizado{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.dash-personalizado[hidden]{display:none}
+.dash-rotulo{margin:10px 0 0;font-weight:600}
+.dash-kpis{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+.dash-kpi{padding:16px;border-radius:20px;border:1px solid #d9e5ef;background:linear-gradient(160deg,#ffffff,#edf4f9);box-shadow:0 1px 2px rgba(10,37,64,.05),0 10px 24px -12px rgba(10,37,64,.3),inset 0 1px 0 #fff}
+:root[data-tema=escuro] .dash-kpi{background:linear-gradient(160deg,#26262a,#1c1c1e);border-color:#ffffff1f;box-shadow:inset 0 1px 0 rgba(255,255,255,.1)}
+.dash-kpi small{display:block;opacity:.78;font-weight:600}
+.dash-kpi strong{display:block;font-size:clamp(22px,4.5vw,32px);margin:6px 0 2px;letter-spacing:-.01em;overflow-wrap:anywhere}
+.dash-kpi .dash-var{display:block;min-height:20px;margin-top:6px;font-size:13.5px;font-weight:700;color:#8a6a1f}
+:root[data-tema=escuro] .dash-kpi .dash-var{color:#f0c268}
+.dash-kpi.kpi-rec{border-top:5px solid #1a936f}.dash-kpi.kpi-des{border-top:5px solid #c0392b}
+.dash-kpi.kpi-saldo{border-top:5px solid #c9a24b}.dash-kpi.kpi-media{border-top:5px solid #0e4d64}
+.dash-dica{margin:8px 0 0;font-size:14px}
+.graf-linha{fill:none;stroke:#c9a24b;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.graf-area{fill:#c9a24b2e}
+.graf-ponto{fill:#c9a24b;stroke:#fff;stroke-width:2}
+.ponto-saldo{background:#c9a24b}
+.roscas{display:grid;gap:8px}
+.rosca-wrap{display:grid;grid-template-columns:220px 1fr;gap:18px;align-items:center}
+.rosca-svg{width:220px;max-width:100%;height:auto}
+.rosca-svg.borrado{filter:blur(7px);opacity:.55}
+.rosca-fatia{fill:none;stroke-width:34}
+.rosca-total{font-size:27px;font-weight:800;fill:currentColor}
+.rosca-rotulo{font-size:15px;fill:currentColor;opacity:.7}
+.rosca-legenda{list-style:none;padding:0;margin:0}
+.rosca-legenda li{display:grid;grid-template-columns:14px 1fr auto auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #8883}
+.rosca-legenda i{width:14px;height:14px;border-radius:4px}
+@media(max-width:560px){.rosca-wrap{grid-template-columns:1fr;justify-items:center}.rosca-legenda{width:100%}.dash-personalizado{grid-template-columns:1fr 1fr}}
+@media(min-width:768px){.dash-kpis{grid-template-columns:repeat(4,1fr)}.roscas{grid-template-columns:1fr 1fr}.dashboard .dash-chips button,.dashboard .dash-visoes button{flex:1}}
+@media(min-width:1024px){.dash-kpi strong{font-size:34px}}

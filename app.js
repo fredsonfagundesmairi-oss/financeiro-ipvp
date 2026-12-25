@@ -620,6 +620,46 @@ const Puro = (() => {
         ' − Saídas de ' + nomeAtual + ' ' + moedaReal(saidas) +
         ' = Saldo atual ' + moedaReal(saldoAtual) };
   }
+
+  /* ---------- Dashboard: períodos e resumo (interativo) ----------
+     Períodos: 'mes' (último mês), 'trimestre' (últimos 3), 'semestre'
+     (últimos 6), 'ano' (todos os meses guardados), 'personalizado'
+     ({de:'2027-01', ate:'2027-06'}) e 'mes-especifico' ({mes:'2027-03'}).
+     Devolve também o período anterior equivalente (mesma quantidade de
+     meses, imediatamente antes) para a variação ▲▼ dos KPIs. */
+  function selecionarPeriodoDashboard(mesesBrutos, periodo, opcoes) {
+    const meses = (mesesBrutos || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes)));
+    const op = opcoes || {};
+    let sel = meses, rotulo = 'ano todo';
+    if (periodo === 'mes' && meses.length) { sel = meses.slice(-1); rotulo = nomeMesChave(sel[0].mes); }
+    else if (periodo === 'trimestre') { sel = meses.slice(-3); rotulo = 'últimos 3 meses'; }
+    else if (periodo === 'semestre') { sel = meses.slice(-6); rotulo = 'últimos 6 meses'; }
+    else if (periodo === 'mes-especifico' && op.mes) {
+      const achado = meses.filter(m => m.mes === op.mes);
+      if (achado.length) { sel = achado; rotulo = nomeMesChave(op.mes); }
+    } else if (periodo === 'personalizado' && (op.de || op.ate)) {
+      let de = op.de || '', ate = op.ate || '9999-12';
+      if (de && ate !== '9999-12' && de > ate) { const t = de; de = ate; ate = t; }
+      sel = meses.filter(m => (!de || m.mes >= de) && m.mes <= ate);
+      rotulo = (de ? nomeMesChave(de) : 'início') + ' a ' + (op.ate ? nomeMesChave(op.ate) : 'hoje');
+    }
+    const idxInicio = sel.length ? meses.indexOf(sel[0]) : meses.length;
+    const anterior = sel.length ? meses.slice(Math.max(0, idxInicio - sel.length), idxInicio) : [];
+    return { meses: sel, anterior, rotulo, periodo: periodo || 'ano' };
+  }
+  function resumoDashboard(sel, anterior) {
+    const soma = (lista, campo) => arredondar2((lista||[]).reduce((s,m)=>s+(Number(m[campo])||0),0));
+    const entradas = soma(sel,'entradas'), saidas = soma(sel,'saidas');
+    const entAnt = soma(anterior,'entradas'), saiAnt = soma(anterior,'saidas');
+    const variacao = (atual, antes) => (anterior && anterior.length && antes !== 0)
+      ? Math.round(((atual - antes) / Math.abs(antes)) * 1000) / 10 : null;
+    const n = (sel||[]).length || 1;
+    return { entradas, saidas, saldo: arredondar2(entradas - saidas),
+      mediaEntradas: arredondar2(entradas / n), mediaSaidas: arredondar2(saidas / n),
+      meses: (sel||[]).length,
+      variacaoEntradas: variacao(entradas, entAnt), variacaoSaidas: variacao(saidas, saiAnt),
+      variacaoSaldo: variacao(entradas - saidas, entAnt - saiAnt) };
+  }
   /* ---------- Extrato anual PNOB (modelo CSM-IPB salvo no app) ----------
      Replica os itens/formulas do arquivo do Presbiterio: movimento do ano
      (esquerda) + previsao do proximo exercicio (direita, formulas do modelo).
@@ -734,7 +774,7 @@ const Puro = (() => {
     if (entradas.has('xl/calcChain.xml')) entradas.delete('xl/calcChain.xml');
     return zipStore(entradas);
   }
-  return { CATEGORIAS, esc, moedaReal, semAcento, parseValorBR, dataParaISO, isoParaBR, contaRapidaMes, nomeMesChave,
+  return { CATEGORIAS, esc, moedaReal, semAcento, parseValorBR, dataParaISO, isoParaBR, contaRapidaMes, nomeMesChave, selecionarPeriodoDashboard, resumoDashboard,
     dadosPnob, crc32, zipStore, patchCelulasXml, gerarXlsxPnob,
     valorPorExtenso, sugerirCategoria, sugerirMembro, vincularMembroDescricao, membroDaDescricao, classificarEntradaMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens,
     unzipEntradas, parseSharedStrings, parsePlanilhaXml, lerXlsx,
@@ -747,7 +787,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Puro;
 if (typeof document !== 'undefined') {
 const { CATEGORIAS, esc, moedaReal, semAcento, parseValorBR, dataParaISO, isoParaBR,
   valorPorExtenso, sugerirMembro, vincularMembroDescricao, membroDaDescricao, classificarEntradaMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens, lerXlsx, extrairTextoPdf,
-  MESES_HISTORICO, filtrarHistorico, SALDO_ABERTURA_2026, validarSaldoAbertura, contaRapidaMes, nomeMesChave,
+  MESES_HISTORICO, filtrarHistorico, SALDO_ABERTURA_2026, validarSaldoAbertura, contaRapidaMes, nomeMesChave, selecionarPeriodoDashboard, resumoDashboard,
   dadosPnob, gerarXlsxPnob } = Puro;
 const $ = id => document.getElementById(id);
 // Acesso salvo: guarda só o token revogável do aparelho, nunca a senha.
@@ -1063,11 +1103,11 @@ function graficoMesesSvg(graficos) {
     // Oculto: barras neutras de mesma altura (não vazam proporção) + borrão.
     const hr = valoresVisiveis ? Math.max(2, (Number(m.receitas) || 0) / max * altMax) : altMax * 0.45;
     const hd = valoresVisiveis ? Math.max(2, (Number(m.despesas) || 0) / max * altMax) : altMax * 0.45;
-    barras += '<rect class="barra-rec" x="' + (cx - larg - 2).toFixed(1) + '" y="' + (base - hr).toFixed(1) + '" width="' + larg + '" height="' + hr.toFixed(1) + '" rx="4">' +
+    barras += '<g class="graf-mes" data-graf-mes="' + esc(m.mesChave || '') + '"><rect class="barra-rec" x="' + (cx - larg - 2).toFixed(1) + '" y="' + (base - hr).toFixed(1) + '" width="' + larg + '" height="' + hr.toFixed(1) + '" rx="4">' +
       (valoresVisiveis ? '<title>' + esc(m.rotulo) + ' · Receitas ' + esc(moedaReal(m.receitas)) + '</title>' : '') + '</rect>';
     barras += '<rect class="barra-des" x="' + (cx + 2).toFixed(1) + '" y="' + (base - hd).toFixed(1) + '" width="' + larg + '" height="' + hd.toFixed(1) + '" rx="4">' +
       (valoresVisiveis ? '<title>' + esc(m.rotulo) + ' · Despesas ' + esc(moedaReal(m.despesas)) + '</title>' : '') + '</rect>';
-    barras += '<text class="graf-rotulo" x="' + cx.toFixed(1) + '" y="' + (base + 20) + '" text-anchor="middle">' + esc(m.rotulo) + '</text>';
+    barras += '<text class="graf-rotulo" x="' + cx.toFixed(1) + '" y="' + (base + 20) + '" text-anchor="middle">' + esc(m.rotulo) + '</text></g>';
   });
   return '<div class="graf-legenda"><span><i class="ponto-rec"></i>Receitas</span><span><i class="ponto-des"></i>Despesas</span>' +
     (valoresVisiveis ? '' : '<span class="muted">valores ocultos</span>') + '</div>' +
@@ -1078,11 +1118,13 @@ function graficoCategoriasSvg(titulo, itens, classe) {
   const lista = (itens || []).filter(x => Number(x.total) > 0).slice().sort((a, b) => b.total - a.total);
   if (!lista.length) return '';
   const max = Math.max(1, ...lista.map(x => Number(x.total) || 0));
+  const totalCats = lista.reduce((s,x)=>s+(Number(x.total)||0),0);
   const linhas = lista.map(x => {
     const pct = valoresVisiveis ? Math.max(2, (Number(x.total) || 0) / max * 100) : 45;
+    const parte = valoresVisiveis && totalCats ? ' <small class="muted">' + Math.round(Number(x.total)/totalCats*100) + '%</small>' : '';
     return '<div class="graf-cat"><span class="graf-cat-nome">' + esc(x.categoria) + '</span>' +
       '<span class="graf-cat-trilho"><span class="graf-cat-barra ' + classe + (valoresVisiveis ? '' : ' borrado') + '" style="width:' + pct.toFixed(1) + '%"></span></span>' +
-      '<b>' + moeda(x.total) + '</b></div>';
+      '<b>' + moeda(x.total) + parte + '</b></div>';
   }).join('');
   return '<h4>' + esc(titulo) + '</h4>' + linhas;
 }
@@ -1090,6 +1132,63 @@ function graficosHtml(graficos) {
   if (!graficos) return '';
   return graficoCategoriasSvg('Receitas por categoria', graficos.receitasCategoria, 'barra-rec') +
     graficoCategoriasSvg('Despesas por categoria', graficos.despesasCategoria, 'barra-des');
+}
+
+
+/* Dashboard interativo: período e visualização escolhidos (só preferência
+   de tela no aparelho, nenhum dado financeiro). */
+let dashPeriodo = localStorage.getItem('tesouraria2-dash-periodo') || 'ano';
+let dashVisao = localStorage.getItem('tesouraria2-dash-visao') || 'barras';
+let dashMesEspecifico = '';
+function graficoLinhaSaldoSvg(mesesSel) {
+  const meses = mesesSel || [];
+  if (!meses.length) return '<p class="muted">Sem dados para o gráfico.</p>';
+  const W = 720, H = 260, base = 216, topo = 24;
+  const valores = meses.map(m => Number(m.saldoAcumulado) || 0);
+  const min = Math.min(0, ...valores), max = Math.max(1, ...valores);
+  const y = v => valoresVisiveis ? base - ((v - min) / (max - min || 1)) * (base - topo) : (base + topo) / 2;
+  const passo = meses.length > 1 ? (W - 80) / (meses.length - 1) : 0;
+  const x = i => meses.length > 1 ? 40 + passo * i : W / 2;
+  const pontos = meses.map((m,i)=>x(i).toFixed(1)+','+y(valores[i]).toFixed(1)).join(' ');
+  const nomesCurtos = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  let extras = '';
+  meses.forEach((m,i)=>{
+    extras += '<circle class="graf-ponto" cx="'+x(i).toFixed(1)+'" cy="'+y(valores[i]).toFixed(1)+'" r="6">' +
+      (valoresVisiveis ? '<title>'+esc(nomeMesChave(m.mes))+' · Saldo acumulado '+esc(moedaReal(m.saldoAcumulado))+'</title>' : '') + '</circle>' +
+      '<text class="graf-rotulo" x="'+x(i).toFixed(1)+'" y="'+(base+20)+'" text-anchor="middle">'+esc(nomesCurtos[Number(m.mes.slice(5,7))-1]+'/'+m.mes.slice(2,4))+'</text>';
+  });
+  const area = meses.length > 1 ? '<polygon class="graf-area" points="40,'+base+' '+pontos+' '+(40+passo*(meses.length-1)).toFixed(1)+','+base+'"/>' : '';
+  return '<div class="graf-legenda"><span><i class="ponto-saldo"></i>Saldo acumulado</span>' +
+    (valoresVisiveis ? '' : '<span class="muted">valores ocultos</span>') + '</div>' +
+    '<svg class="graf-svg'+(valoresVisiveis?'':' borrado')+'" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Linha do saldo acumulado por mês">' +
+    '<line class="graf-eixo" x1="0" y1="'+base+'" x2="'+W+'" y2="'+base+'"/>' + area +
+    (meses.length > 1 ? '<polyline class="graf-linha" points="'+pontos+'"/>' : '') + extras + '</svg>';
+}
+const CORES_ROSCA = ['#1a936f','#0e4d64','#c9a24b','#7b5ea7','#c0392b','#2e86ab','#e07a5f','#5a9367','#8a6a1f','#4361ee'];
+function graficoRoscaSvg(titulo, itens) {
+  const lista = (itens||[]).filter(x=>Number(x.total)>0).slice().sort((a,b)=>b.total-a.total);
+  const total = lista.reduce((s,x)=>s+Number(x.total),0);
+  if (!lista.length || !total) return '';
+  const R = 80, C = 2 * Math.PI * R;
+  let acumulado = 0, fatias = '', legenda = '';
+  lista.forEach((x,i)=>{
+    const frac = valoresVisiveis ? Number(x.total)/total : 1/lista.length;
+    const cor = valoresVisiveis ? CORES_ROSCA[i % CORES_ROSCA.length] : '#9aa7b4';
+    fatias += '<circle class="rosca-fatia" cx="110" cy="110" r="'+R+'" stroke="'+cor+'" stroke-dasharray="'+(frac*C).toFixed(1)+' '+C.toFixed(1)+'" stroke-dashoffset="'+(C*0.25-acumulado*C).toFixed(1)+'">' +
+      (valoresVisiveis ? '<title>'+esc(x.categoria)+' · '+esc(moedaReal(x.total))+' ('+Math.round(frac*100)+'%)</title>' : '') + '</circle>';
+    acumulado += frac;
+    legenda += '<li><i style="background:'+cor+'"></i><span>'+esc(x.categoria)+'</span><b>'+moeda(x.total)+'</b><small class="muted">'+(valoresVisiveis?Math.round(Number(x.total)/total*100)+'%':'••%')+'</small></li>';
+  });
+  return '<div class="rosca-bloco"><h4>'+esc(titulo)+'</h4><div class="rosca-wrap">' +
+    '<svg class="rosca-svg'+(valoresVisiveis?'':' borrado')+'" viewBox="0 0 220 220" role="img" aria-label="'+esc(titulo)+'">' + fatias +
+    '<text class="rosca-total" x="110" y="106" text-anchor="middle">'+esc(moeda(total))+'</text>' +
+    '<text class="rosca-rotulo" x="110" y="130" text-anchor="middle">total</text></svg>' +
+    '<ul class="rosca-legenda">'+legenda+'</ul></div></div>';
+}
+function textoVariacao(v) {
+  if (v === null || v === undefined || !valoresVisiveis) return '';
+  const seta = v > 0 ? '▲' : (v < 0 ? '▼' : '■');
+  return seta + ' ' + Math.abs(v).toLocaleString('pt-BR') + '% vs. período anterior';
 }
 
 /* ---------------- Renderização geral ---------------- */
@@ -1117,36 +1216,80 @@ function renderizar() {
       '<dt>= Saldo só deste mês</dt><dd><strong>' + moeda(r.saldoMes ?? ((r.entradasMes||0)-(r.saidasMes||0))) + '</strong></dd>' +
       '<dt>= Saldo atual</dt><dd>' + moeda(r.saldoAtual) + '</dd>' +
       '<dt>Dízimos hoje / semana / mês</dt><dd>' + moeda(r.dizimosHoje) + ' · ' + moeda(r.dizimosSemana) + ' · ' + moeda(r.dizimosMes) + '</dd>';
-    // Tela inicial: filtro ano todo ou mês, gráficos e totais do período
+    // Dashboard interativo: período (mês/trimestre/semestre/ano/
+    // personalizado/mês específico), KPIs com variação e 3 visualizações.
     const filtro = $('painel-filtro');
     const mesesP = ((p.resumo && p.resumo.meses) || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes)));
     if (filtro) {
-      const escolhidoF = filtro.value && mesesP.some(m=>m.mes===filtro.value) ? filtro.value : '';
-      filtro.innerHTML = '<option value="">Ano todo</option>' + mesesP.map(m=>'<option value="'+esc(m.mes)+'"'+(m.mes===escolhidoF?' selected':'')+'>'+esc(nomeMesChave(m.mes))+'</option>').join('');
-      filtro.onchange = () => renderizar();
-      const sel = escolhidoF ? mesesP.filter(m=>m.mes===escolhidoF) : mesesP;
-      const totE = sel.reduce((s,m)=>s+(Number(m.entradas)||0),0);
-      const totS = sel.reduce((s,m)=>s+(Number(m.saidas)||0),0);
-      const rotuloPeriodo = escolhidoF ? nomeMesChave(escolhidoF) : 'ano todo';
-      $('painel-total-entradas').textContent = moeda(totE);
-      $('painel-total-saidas').textContent = moeda(totS);
-      $('painel-periodo-entradas').textContent = rotuloPeriodo;
-      $('painel-periodo-saidas').textContent = rotuloPeriodo;
-      const contaP = contaRapidaMes(p.resumo, escolhidoF || (mesesP.length ? mesesP[mesesP.length-1].mes : ''));
+      if (dashMesEspecifico && !mesesP.some(m=>m.mes===dashMesEspecifico)) dashMesEspecifico = '';
+      filtro.innerHTML = '<option value="">Ano todo</option>' + mesesP.map(m=>'<option value="'+esc(m.mes)+'"'+(m.mes===dashMesEspecifico?' selected':'')+'>'+esc(nomeMesChave(m.mes))+'</option>').join('');
+      filtro.onchange = () => { dashMesEspecifico = filtro.value; if (dashMesEspecifico) dashPeriodo = 'mes-especifico'; else if (dashPeriodo === 'mes-especifico') dashPeriodo = 'ano'; renderizar(); };
+      document.querySelectorAll('[data-dash-periodo]').forEach(b => {
+        b.classList.toggle('ativo', b.dataset.dashPeriodo === dashPeriodo);
+        b.onclick = () => { dashPeriodo = b.dataset.dashPeriodo; dashMesEspecifico = '';
+          localStorage.setItem('tesouraria2-dash-periodo', dashPeriodo); renderizar(); };
+      });
+      document.querySelectorAll('[data-dash-visao]').forEach(b => {
+        b.classList.toggle('ativo', b.dataset.dashVisao === dashVisao);
+        b.onclick = () => { dashVisao = b.dataset.dashVisao;
+          localStorage.setItem('tesouraria2-dash-visao', dashVisao); renderizar(); };
+      });
+      const caixaPers = $('dash-personalizado');
+      if (caixaPers) {
+        caixaPers.hidden = dashPeriodo !== 'personalizado';
+        const de = $('dash-de'), ate = $('dash-ate');
+        if (mesesP.length) {
+          if (!de.value) de.value = mesesP[0].mes;
+          if (!ate.value) ate.value = mesesP[mesesP.length-1].mes;
+          de.min = ate.min = mesesP[0].mes; de.max = ate.max = mesesP[mesesP.length-1].mes;
+        }
+        de.onchange = ate.onchange = () => renderizar();
+      }
+      const escolha = selecionarPeriodoDashboard(mesesP, dashPeriodo,
+        { mes: dashMesEspecifico, de: $('dash-de') ? $('dash-de').value : '', ate: $('dash-ate') ? $('dash-ate').value : '' });
+      const sel = escolha.meses;
+      const kpi = resumoDashboard(sel, escolha.anterior);
+      $('painel-total-entradas').textContent = moeda(kpi.entradas);
+      $('painel-total-saidas').textContent = moeda(kpi.saidas);
+      $('painel-periodo-entradas').textContent = escolha.rotulo;
+      $('painel-periodo-saidas').textContent = escolha.rotulo;
+      if ($('dash-rotulo')) $('dash-rotulo').textContent = 'Período: ' + escolha.rotulo + (kpi.meses ? ' · ' + kpi.meses + (kpi.meses===1?' mês':' meses') : '');
+      if ($('dash-saldo-periodo')) $('dash-saldo-periodo').textContent = moeda(kpi.saldo);
+      if ($('dash-media-entradas')) $('dash-media-entradas').textContent = moeda(kpi.mediaEntradas);
+      if ($('dash-var-entradas')) $('dash-var-entradas').textContent = textoVariacao(kpi.variacaoEntradas);
+      if ($('dash-var-saidas')) $('dash-var-saidas').textContent = textoVariacao(kpi.variacaoSaidas);
+      if ($('dash-var-saldo')) $('dash-var-saldo').textContent = textoVariacao(kpi.variacaoSaldo);
+      if ($('dash-categorias-periodo')) $('dash-categorias-periodo').textContent = '— ' + escolha.rotulo;
+      const ultimoSel = sel.length ? sel[sel.length-1].mes : '';
+      const contaP = contaRapidaMes(p.resumo, ultimoSel || (mesesP.length ? mesesP[mesesP.length-1].mes : ''));
       $('painel-conta-rapida').innerHTML = contaP
         ? '<strong>Conta rápida:</strong> Saldo de ' + esc(contaP.nomeMesAnterior) + ' ' + moeda(contaP.saldoAnterior) +
           ' + Entradas de ' + esc(contaP.nomeMes) + ' ' + moeda(contaP.entradas) +
           ' − Saídas de ' + esc(contaP.nomeMes) + ' ' + moeda(contaP.saidas) +
           ' = Saldo atual <strong>' + moeda(contaP.saldoAtual) + '</strong>'
         : '';
-      const nomesCurtos = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
-      const grafSel = { meses: sel.map(m=>({ rotulo: nomesCurtos[Number(m.mes.slice(5,7))-1]+'/'+m.mes.slice(2,4), receitas:m.entradas, despesas:m.saidas })) };
-      $('painel-grafico-meses').innerHTML = graficoMesesSvg(grafSel);
       const somaCats = campo => { const mapa={}; sel.forEach(m=>Object.entries(m[campo]||{}).forEach(([c,v])=>{mapa[c]=Math.round(((mapa[c]||0)+v)*100)/100;}));
         return Object.keys(mapa).sort().map(categoria=>({categoria,total:mapa[categoria]})); };
       const catsSel = sel.some(m=>m.recCat || m.desCat)
         ? { receitasCategoria: somaCats('recCat'), despesasCategoria: somaCats('desCat') }
         : p.graficos;
+      const nomesCurtos = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+      if (dashVisao === 'linha') {
+        $('painel-grafico-meses').innerHTML = graficoLinhaSaldoSvg(sel);
+      } else if (dashVisao === 'rosca') {
+        $('painel-grafico-meses').innerHTML = '<div class="roscas">' +
+          graficoRoscaSvg('Receitas por categoria', catsSel && catsSel.receitasCategoria) +
+          graficoRoscaSvg('Despesas por categoria', catsSel && catsSel.despesasCategoria) + '</div>' ||
+          '<p class="muted">Sem dados por categoria.</p>';
+      } else {
+        const grafSel = { meses: sel.map(m=>({ mesChave: m.mes, rotulo: nomesCurtos[Number(m.mes.slice(5,7))-1]+'/'+m.mes.slice(2,4), receitas:m.entradas, despesas:m.saidas })) };
+        $('painel-grafico-meses').innerHTML = graficoMesesSvg(grafSel);
+        document.querySelectorAll('[data-graf-mes]').forEach(g => {
+          if (!g.dataset.grafMes) return;
+          g.style.cursor = 'pointer';
+          g.onclick = () => { dashMesEspecifico = g.dataset.grafMes; dashPeriodo = 'mes-especifico'; renderizar(); };
+        });
+      }
       $('painel-grafico-categorias').innerHTML = graficosHtml(catsSel) || '<p class="muted">Sem dados por categoria.</p>';
     } else {
       $('painel-grafico-meses').innerHTML = graficoMesesSvg(p.graficos);
@@ -2473,7 +2616,7 @@ $('saldo-form').onsubmit = async ev => {
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20261224-tesouraria2-19';
+const VERSAO_APP = '20261224-tesouraria2-20';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });
