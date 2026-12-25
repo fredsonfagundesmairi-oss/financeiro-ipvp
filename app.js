@@ -978,10 +978,10 @@ const Puro = (() => {
      o mes escolhido, acompanhamento de compromissos/despesas fixas/
      parcelamentos, movimento financeiro do mes e detalhamento das saidas
      do mes por categoria. Assinantes nomeados por Fredson (grafia do
-     terceiro nome a confirmar: Osenilde/Ozenide Rios). */
+     terceiro nome confirmado por Fredson em 25/12/2026: Ozenilde Sousa Rios). */
   const ASSINANTES_CONSELHO_FISCAL = {
     tesoureira: 'Jucirene Lopes da Silva Cunha',
-    conselhoFiscal: ['Robério Evangelista', 'Izabel Mota', 'Osenilde/Ozenide Rios (grafia a confirmar)']
+    conselhoFiscal: ['Robério Evangelista', 'Izabel Mota', 'Ozenilde Sousa Rios']
   };
   function dadosConselhoFiscalModelo(rel, anoEscolhido, ateMesEscolhido, despesasDetalhadas, compromissos) {
     const bal = balanceteConselho((rel || {}).resumo, anoEscolhido, ateMesEscolhido);
