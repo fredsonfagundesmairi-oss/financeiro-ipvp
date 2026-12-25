@@ -950,7 +950,56 @@ const Puro = (() => {
     if (entradas.has('xl/calcChain.xml')) entradas.delete('xl/calcChain.xml');
     return zipStore(entradas);
   }
+  const ROTULOS_DOCUMENTO = { 'extrato': 'Extrato bancário', 'recibo-criado': 'Recibo criado',
+    'recibo-importado': 'Recibo importado', 'comprovante': 'Comprovante', 'nota': 'Nota' };
+  const CATEGORIAS_DOCUMENTO = [
+    { id: 'despesas', rotulo: 'Documentos de despesas' },
+    { id: 'entradas', rotulo: 'Documentos de entradas' },
+    { id: 'recibos', rotulo: 'Recibos' },
+    { id: 'extratos', rotulo: 'Extratos bancários' }
+  ];
+  function categoriaDocumento(d) {
+    if (CATEGORIAS_DOCUMENTO.some(c => c.id === (d && d.categoria))) return d.categoria;
+    const tipo = String((d && (d.tipo || d.tipoDocumento)) || '');
+    if (tipo === 'extrato') return 'extratos';
+    if (tipo.startsWith('recibo')) return 'recibos';
+    if (String((d && d.vinculoTipo) || '') === 'receita') return 'entradas';
+    return 'despesas';
+  }
+  function filtrarDocumentos(documentos, filtros) {
+    const f = filtros || {};
+    const busca = semAcento(f.busca || '');
+    const nomesMeses = ['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+    return (documentos || []).filter(d => {
+      if (f.mes && d.mesRef !== f.mes) return false;
+      if (f.ano && String(d.mesRef || '').slice(0, 4) !== String(f.ano)) return false;
+      if (f.mesNumero && String(d.mesRef || '').slice(5, 7) !== String(f.mesNumero)) return false;
+      if (f.categoria && categoriaDocumento(d) !== f.categoria) return false;
+      if (f.tipo && d.tipo !== f.tipo) return false;
+      if (busca) {
+        const nomeMes = nomesMeses[Number(String(d.mesRef || '').slice(5, 7)) - 1] || '';
+        const alvo = semAcento([d.nome, d.descricao, ROTULOS_DOCUMENTO[d.tipo] || d.tipo,
+          nomeMes, String(d.mesRef || '').slice(0, 4), d.mesRef,
+          String(d.mesRef || '').slice(5, 7) + '/' + String(d.mesRef || '').slice(0, 4)].join(' '));
+        if (!alvo.includes(busca)) return false;
+      }
+      return true;
+    });
+  }
+  function mesRefPredominante(itens) {
+    const contagem = {};
+    (itens || []).forEach(x => { const m = String(x.data || '').slice(0, 7);
+      if (/^\d{4}-\d{2}$/.test(m)) contagem[m] = (contagem[m] || 0) + 1; });
+    return Object.keys(contagem).sort((a, b) => contagem[b] - contagem[a] || b.localeCompare(a))[0] || '';
+  }
+  function nomeArquivoDocumento(doc, indice) {
+    const base = String((doc && doc.nome) || 'documento').replace(/[\\/:*?"<>|]/g, '-').trim() || 'documento';
+    const prefixo = String((indice || 0) + 1).padStart(2, '0') + ' - ' +
+      (ROTULOS_DOCUMENTO[doc && doc.tipo] || 'Documento') + ' - ';
+    return (prefixo + base).slice(0, 160);
+  }
   return { CATEGORIAS, esc, moedaReal, semAcento, parseValorBR, dataParaISO, isoParaBR, contaRapidaMes, nomeMesChave, selecionarPeriodoDashboard, resumoDashboard,
+    ROTULOS_DOCUMENTO, CATEGORIAS_DOCUMENTO, categoriaDocumento, filtrarDocumentos, mesRefPredominante, nomeArquivoDocumento,
     tipoDaCategoriaRelatorio, selecionarMesesRelatorio, filtrarRelatorio, filtrarLancamentosRelatorio,
     dadosPnob, resumoHistoricoMes, balanceteConselho, movimentoFinanceiro, crc32, zipStore, patchCelulasXml, gerarXlsxPnob,
     valorPorExtenso, sugerirCategoria, sugerirMembro, vincularMembroDescricao, membroDaDescricao, classificarEntradaMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens,
@@ -965,7 +1014,8 @@ if (typeof document !== 'undefined') {
 const { CATEGORIAS, esc, moedaReal, semAcento, parseValorBR, dataParaISO, isoParaBR,
   valorPorExtenso, sugerirMembro, vincularMembroDescricao, membroDaDescricao, classificarEntradaMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens, lerXlsx, extrairTextoPdf,
   MESES_HISTORICO, filtrarHistorico, SALDO_ABERTURA_2026, validarSaldoAbertura, contaRapidaMes, nomeMesChave, selecionarPeriodoDashboard, resumoDashboard,
-  dadosPnob, resumoHistoricoMes, balanceteConselho, movimentoFinanceiro, gerarXlsxPnob, filtrarRelatorio, filtrarLancamentosRelatorio } = Puro;
+  dadosPnob, resumoHistoricoMes, balanceteConselho, movimentoFinanceiro, gerarXlsxPnob, filtrarRelatorio, filtrarLancamentosRelatorio,
+  ROTULOS_DOCUMENTO, CATEGORIAS_DOCUMENTO, categoriaDocumento, filtrarDocumentos, mesRefPredominante, nomeArquivoDocumento, zipStore } = Puro;
 const $ = id => document.getElementById(id);
 const NOMES_MESES_UI = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 // Acesso salvo: guarda só o token revogável do aparelho, nunca a senha.
@@ -988,7 +1038,7 @@ let tipoLancamento = 'receita', lancamentoPendente = null, enviandoLancamento = 
 let editandoLancamento = null, edicaoPendente = null;
 let editandoReciboId = null, reciboImprimivel = null;
 let editandoCompromissoId = null;
-let itensImportacao = [], loteImportacao = '';
+let itensImportacao = [], loteImportacao = '', arquivoImportacao = null;
 const ehConselho = () => papel === 'conselho';
 // Backend oficial já configurado: ninguém precisa colar URL na instalação.
 // O campo de configuração continua apenas como troca opcional neste aparelho.
@@ -1033,8 +1083,12 @@ function demoEstadoInicial() {
       { id:2, nome:'Internet da igreja (exemplo)', categoria:'Causas Locais', tipo:'Mensal', parcelas:1, valor:119.90, ativo:true, obs:'Demonstração' }
     ],
     logs: [{ data:'01/01/2027 08:00', usuario:'Demonstração', acao:'Demonstração iniciada', detalhes:'Dados fictícios, sem gravar na planilha.' }],
+    documentos: [
+      { id:1, tipo:'extrato', mesRef:'2027-01', dataRef:'2027-01-31', nome:'extrato-janeiro-exemplo.pdf', mime:'application/pdf', driveId:'', url:'', vinculoTipo:'lote', vinculoId:'LOTE-DEMO', origem:'demonstracao', tamanho:1024, criadoEm:'31/01/2027 09:00', usuario:'Demonstração', status:'ativo', descricao:'Extrato de exemplo (demonstração)', categoria:'extratos' },
+      { id:2, tipo:'recibo-criado', mesRef:'2027-01', dataRef:'2027-01-08', nome:'Recibo nº 1 — Prestador Exemplo', mime:'', driveId:'', url:'', vinculoTipo:'recibo', vinculoId:'1', origem:'demonstracao', tamanho:0, criadoEm:'08/01/2027 09:00', usuario:'Demonstração', status:'ativo', descricao:'Recibo criado no aplicativo · Prestador Exemplo · R$ 300.00', categoria:'recibos' }
+    ],
     historicoLinhas: linhasHist,
-    proximoId: { receita: 6, despesa: 4, recibo: 2, compromisso: 3 },
+    proximoId: { receita: 6, despesa: 4, recibo: 2, compromisso: 3, documento: 3 },
     saldoAberturaLancado: true
   };
 }
@@ -1125,7 +1179,46 @@ async function apiDemo(acao, extra = {}) {
       demoExigir();
       demo.lancamentos = demo.lancamentos.filter(x => !(x.tipo === extra.tipo && String(x.id) === String(extra.id)));
       demoLog('Exclusão (demonstração)', extra.tipo + ' #' + extra.id); return { ok: true };
-    case 'comprovante-upload': demoExigir(); return { url: 'https://example.invalid/comprovante-demonstracao' };
+    case 'comprovante-upload': {
+      demoExigir();
+      const doc = { id: demo.proximoId.documento++, tipo: extra.tipoDocumento || 'comprovante',
+        mesRef: extra.mesRef || String(extra.dataRef || '').slice(0,7) || '2027-01', dataRef: extra.dataRef || '',
+        nome: extra.nome || 'comprovante-exemplo.pdf', mime: extra.mime || 'application/pdf', driveId:'', url:'',
+        vinculoTipo: extra.tipo || '', vinculoId: extra.id != null ? String(extra.id) : '', origem:'demonstracao',
+        tamanho: 1024, criadoEm: new Date().toLocaleString('pt-BR'), usuario:'Demonstração', status:'ativo',
+        descricao: extra.descricao || 'Comprovante de exemplo (demonstração)' };
+      demo.documentos.unshift(doc); demoLog('Documento arquivado (demonstração)', doc.nome);
+      return { url: 'https://example.invalid/comprovante-demonstracao', documento: doc };
+    }
+    case 'documentos': {
+      demoExigir();
+      const itens = filtrarDocumentos(demo.documentos, extra);
+      const mesesMapa = {};
+      demo.documentos.forEach(d => { mesesMapa[d.mesRef] = (mesesMapa[d.mesRef]||0)+1; });
+      return { itens: JSON.parse(JSON.stringify(itens)), total: itens.length, deslocamento: 0, temMais: false,
+        meses: Object.keys(mesesMapa).sort().reverse().map(mes => ({ mes, qtd: mesesMapa[mes] })),
+        categorias: CATEGORIAS_DOCUMENTO.map(c => ({ categoria: c.id,
+          qtd: demo.documentos.filter(d => categoriaDocumento(d) === c.id).length })) };
+    }
+    case 'documento-baixar': {
+      demoExigir();
+      const doc = demo.documentos.find(d => String(d.id) === String(extra.id));
+      if (!doc) throw new Error('Demonstração: documento não encontrado.');
+      if (doc.tipo === 'recibo-criado') return { documento: doc, recibo: demo.recibos.find(r => String(r.id) === String(doc.vinculoId)) };
+      return { documento: doc, nome: doc.nome, mime: doc.mime || 'application/pdf',
+        base64: btoa('Documento de demonstracao - dados ficticios.') };
+    }
+    case 'documento-upload': {
+      demoExigir();
+      const doc = { id: demo.proximoId.documento++, tipo: extra.tipoDocumento, mesRef: extra.mesRef || '2027-01',
+        dataRef: extra.dataRef || '', nome: extra.nome || 'documento-exemplo.pdf', mime: extra.mime || 'application/pdf',
+        driveId:'', url:'', vinculoTipo:'', vinculoId:'', origem:'demonstracao', tamanho:1024,
+        criadoEm: new Date().toLocaleString('pt-BR'), usuario:'Demonstração', status:'ativo',
+        descricao: extra.descricao || 'Documento de exemplo (demonstração)' };
+      demo.documentos.unshift(doc); demoLog('Documento arquivado (demonstração)', doc.nome);
+      return { documento: doc };
+    }
+    case 'extrato-hashes': demoExigir(); return { hashes: [], total: 0 };
     case 'recibos': demoExigir(); return { itens: JSON.parse(JSON.stringify(demo.recibos)) };
     case 'recibo-salvar': {
       demoExigir(); const r = extra.recibo || {};
@@ -1137,10 +1230,18 @@ async function apiDemo(acao, extra = {}) {
       }
       const novo = { id: demo.proximoId.recibo++, data: isoParaBR(r.data), beneficiario: r.beneficiario,
         enderecoDocumento: r.enderecoDocumento||'', detalhe: r.detalhe, itens: r.itens, desconto: r.desconto, total, usuario: DEMO_NOMES[papel] };
-      demo.recibos.unshift(novo); demoLog('Recibo criado (demonstração)', r.beneficiario); return { id: novo.id };
+      demo.recibos.unshift(novo);
+      demo.documentos.unshift({ id: demo.proximoId.documento++, tipo:'recibo-criado',
+        mesRef: String(r.data||'').slice(0,7), dataRef: r.data || '', nome:'Recibo nº '+novo.id+' — '+r.beneficiario,
+        mime:'', driveId:'', url:'', vinculoTipo:'recibo', vinculoId:String(novo.id), origem:'demonstracao',
+        tamanho:0, criadoEm:new Date().toLocaleString('pt-BR'), usuario:'Demonstração', status:'ativo',
+        descricao:'Recibo criado no aplicativo · '+r.beneficiario });
+      demoLog('Recibo criado (demonstração)', r.beneficiario); return { id: novo.id };
     }
     case 'recibo-excluir':
-      demoExigir(); demo.recibos = demo.recibos.filter(x => String(x.id) !== String(extra.id)); return { ok: true };
+      demoExigir(); demo.recibos = demo.recibos.filter(x => String(x.id) !== String(extra.id));
+      demo.documentos = demo.documentos.filter(d => !(d.tipo==='recibo-criado' && String(d.vinculoId)===String(extra.id)));
+      return { ok: true };
     case 'membros': demoExigir(); return { membros: demo.membros.slice() };
     case 'membro-salvar':
       demoExigir();
@@ -1166,8 +1267,18 @@ async function apiDemo(acao, extra = {}) {
       itens.forEach(l => demo.lancamentos.push({ tipo: l.tipo, id: demo.proximoId[l.tipo]++,
         data: isoParaBR(l.data), dataISO: l.data, descricao: l.descricao, categoria: l.categoria,
         valor: Number(l.valor) || 0, usuario: DEMO_NOMES[papel], idLote: extra.lote.idLote }));
+      let documento = null;
+      if (extra.lote.arquivo) {
+        documento = { id: demo.proximoId.documento++, tipo:'extrato',
+          mesRef: extra.lote.mesRef || mesRefPredominante(itens) || '2027-01', dataRef:'',
+          nome: extra.lote.arquivo.nome || 'extrato-exemplo.pdf', mime: extra.lote.arquivo.mime || 'application/pdf',
+          driveId:'', url:'', vinculoTipo:'lote', vinculoId: extra.lote.idLote, origem:'demonstracao',
+          tamanho:1024, criadoEm:new Date().toLocaleString('pt-BR'), usuario:'Demonstração', status:'ativo',
+          descricao:'Extrato importado (demonstração) · lote '+extra.lote.idLote };
+        demo.documentos.unshift(documento);
+      }
       demoLog('Importação de extrato (demonstração)', itens.length + ' linha(s)');
-      return { idLote: extra.lote.idLote, inseridos: itens.length, ignorados: 0 };
+      return { idLote: extra.lote.idLote, inseridos: itens.length, ignorados: 0, documento };
     }
     case 'historico-2026': {
       const linhas = demo.historicoLinhas;
@@ -1237,6 +1348,7 @@ function mostrar(tela) {
   window.scrollTo({ top: 0 });
   // Carrega sob demanda (sempre fresco; nada financeiro em cache).
   if (tela === 'historico') carregarHistorico().catch(() => {}); // relatório: conselho também
+  if ($('documentos-area')) $('documentos-area').hidden = ehConselho();
   if (!ehConselho()) {
     if (tela === 'lancamentos') carregarLancamentos().catch(() => {});
     if (tela === 'receitas') carregarHistoricoTipo('receita').catch(() => {});
@@ -1726,6 +1838,7 @@ function lerArquivoBase64(arquivo) {
 }
 async function enviarComprovante(arquivo, extra = {}) {
   const base64 = await lerArquivoBase64(arquivo);
+  if (!extra.categoria && extra.tipo) extra.categoria = extra.tipo === 'receita' ? 'entradas' : 'despesas';
   const d = await api('comprovante-upload', { nome: arquivo.name, mime: arquivo.type || 'application/octet-stream', base64, ...extra });
   if (!d || !d.url) throw new Error('O servidor não devolveu o endereço do comprovante.');
   return d.url;
@@ -1922,22 +2035,29 @@ async function cadastrarMembroNaHora(campo, statusEl) {
 }
 
 /* ---------------- Lançamentos: buscar/editar/excluir/comprovante ---------------- */
-async function carregarLancamentos() {
+let lancTotal = 0, lancDeslocamento = 0;
+async function carregarLancamentos(mais) {
   if (ehConselho()) return;
   $('lanc-status').textContent = 'Carregando…';
   try {
-    const extra = {};
+    const extra = { limite: 100, deslocamento: mais ? lancDeslocamento : 0 };
     const tipo = $('lanc-tipo').value, busca = $('lanc-busca').value.trim();
     if (tipo) extra.tipo = tipo;
     if (busca) extra.busca = busca;
     const d = await api('lancamentos', extra);
-    listaLancamentos = (d && d.itens) || [];
-    $('lanc-status').textContent = listaLancamentos.length + ' lançamento(s). Toque em Editar para corrigir.';
+    const itens = (d && d.itens) || [];
+    listaLancamentos = mais ? listaLancamentos.concat(itens) : itens;
+    lancTotal = (d && d.total != null) ? d.total : listaLancamentos.length;
+    lancDeslocamento = listaLancamentos.length;
+    $('lanc-status').textContent = 'Mostrando ' + listaLancamentos.length + ' de ' + lancTotal +
+      ' lançamento(s), do mais recente para o mais antigo. Toque em Editar para corrigir.';
+    if ($('lanc-mais')) $('lanc-mais').hidden = !(d && d.temMais);
     renderizarLancamentos();
   } catch (e) {
     $('lanc-status').textContent = e.message;
   }
 }
+if ($('lanc-mais')) $('lanc-mais').onclick = () => carregarLancamentos(true);
 function renderizarLancamentos() {
   const ul = $('lanc-lista'); if (!ul) return;
   ul.innerHTML = listaLancamentos.map((x, i) =>
@@ -1970,7 +2090,7 @@ $('lanc-comprovante-arquivo').onchange = async () => {
   if (!arquivo || !editandoLancamento) return;
   $('lanc-status').textContent = 'Enviando comprovante…';
   try {
-    const url = await enviarComprovante(arquivo, { tipo: editandoLancamento.tipo, id: editandoLancamento.id });
+    const url = await enviarComprovante(arquivo, { tipo: editandoLancamento.tipo, id: editandoLancamento.id, dataRef: editandoLancamento.dataISO || '', descricao: 'Comprovante — ' + (editandoLancamento.descricao || '') });
     editandoLancamento.comprovante = url;
     $('lanc-status').textContent = 'Comprovante anexado.';
     renderizarLancamentos();
@@ -2074,17 +2194,29 @@ function mesesResumoAtual() {
   const r = (dadosRelatorios && dadosRelatorios.resumo) || (dadosPainel && dadosPainel.resumo) || {};
   return (r.meses || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes)));
 }
-async function carregarHistoricoTipo(tipo) {
+const histTipoEstado = { receita: { total: 0, deslocamento: 0 }, despesa: { total: 0, deslocamento: 0 } };
+async function carregarHistoricoTipo(tipo, mais) {
   if (ehConselho()) return;
   const status = $(tipo+'-hist-status');
   if (status) status.textContent = 'Carregando…';
   try {
-    const d = await api('lancamentos', { tipo, limite: 5000 });
-    listaLancamentos = (d && d.itens) || [];
+    const estado = histTipoEstado[tipo];
+    const d = await api('lancamentos', { tipo, limite: 300, deslocamento: mais ? estado.deslocamento : 0 });
+    const itens = (d && d.itens) || [];
+    listaLancamentos = mais ? listaLancamentos.concat(itens) : itens;
+    estado.total = (d && d.total != null) ? d.total : listaLancamentos.length;
+    estado.deslocamento = listaLancamentos.length;
     renderizarHistoricoTipo(tipo);
-    if (status) status.textContent = listaLancamentos.length + ' lançamento(s), do mais recente para o mais antigo.';
+    if (status) status.textContent = 'Mostrando ' + listaLancamentos.length + ' de ' + estado.total +
+      ' lançamento(s), do mais recente para o mais antigo.';
+    const botao = $(tipo+'-hist-mais');
+    if (botao) { botao.hidden = !(d && d.temMais);
+      botao.textContent = 'Mostrar mais ' + (tipo === 'receita' ? 'entradas' : 'saídas') +
+        ' (' + listaLancamentos.length + ' de ' + estado.total + ')'; }
   } catch (e) { if (status) status.textContent = e.message; }
 }
+if ($('receita-hist-mais')) $('receita-hist-mais').onclick = () => carregarHistoricoTipo('receita', true);
+if ($('despesa-hist-mais')) $('despesa-hist-mais').onclick = () => carregarHistoricoTipo('despesa', true);
 function renderizarHistoricoTipo(tipo) {
   const itens = listaLancamentos.filter(x=>x.tipo===tipo)
     .slice().sort((a,b)=>String(b.dataISO||'').localeCompare(String(a.dataISO||'')) || Number(b.id)-Number(a.id));
@@ -2175,7 +2307,7 @@ if ($('despesa-form')) $('despesa-form').onsubmit = async ev => {
     const d = await api('lancar', { lancamento });
     let aviso = '✓ Despesa salva.';
     if (arquivo && d && d.id != null) {
-      try { await enviarComprovante(arquivo, { tipo:'despesa', id:d.id }); aviso += ' Comprovante anexado.'; }
+      try { await enviarComprovante(arquivo, { tipo:'despesa', id:d.id, dataRef: lancamento.data, descricao: 'Comprovante — ' + lancamento.descricao }); aviso += ' Comprovante anexado.'; }
       catch(e){ aviso += ' Mas o comprovante não subiu: '+e.message; }
     }
     $('despesa-resultado').textContent = aviso;
@@ -2569,10 +2701,15 @@ $('imp-arquivo').onchange = async () => {
   $('imp-resultado').textContent = '';
   if (!arquivo) return;
   $('imp-status').textContent = 'Lendo ' + arquivo.name + ' neste aparelho…';
-  itensImportacao = []; loteImportacao = '';
+  itensImportacao = []; loteImportacao = ''; arquivoImportacao = null;
   renderizarPreviaImportacao();
   try {
+    if (arquivo.size > 15 * 1024 * 1024) throw new Error('Arquivo maior que 15 MB. Envie um extrato mais leve (mês a mês).');
     const bytes = new Uint8Array(await arquivo.arrayBuffer());
+    arquivoImportacao = { nome: arquivo.name,
+      mime: arquivo.type || (arquivo.name.toLowerCase().endsWith('.pdf') ? 'application/pdf'
+        : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+      base64: await lerArquivoBase64(arquivo) };
     const nome = arquivo.name.toLowerCase();
     if (nome.endsWith('.xlsx')) {
       const linhas = await lerXlsx(bytes);
@@ -2591,8 +2728,18 @@ $('imp-arquivo').onchange = async () => {
     if (!listaMembros.length) { try { const op = await api('lancar-opcoes'); preencherMembros(op.membros || []); } catch (e) {} }
     itensImportacao = itensImportacao.map(x => classificarEntradaMembro(x, listaMembros));
     let existentes = [];
-    try { const d = await api('lancamentos', { limite: 500 }); existentes = (d && d.itens) || []; } catch (e) {}
-    itensImportacao = marcarDuplicidades(itensImportacao, existentes);
+    try {
+      const h = await api('extrato-hashes');
+      existentes = ((h && h.hashes) || []).map(hashExtrato => ({ tipo: '', dataISO: '', valor: 0, descricao: '', hashExtrato }));
+      // marcarDuplicidades compara tipo/data/valor antes do hash: usa os
+      // hashes direto aqui para cobrir o ano inteiro sem baixar tudo.
+      const conjunto = new Set((h && h.hashes) || []);
+      itensImportacao = marcarDuplicidades(itensImportacao, []).map(x =>
+        conjunto.has(x.hash) ? { ...x, duplicado: true, motivoDuplicidade: 'já lançado (extrato anterior)' } : x);
+    } catch (e) {
+      try { const d = await api('lancamentos', { limite: 500 }); existentes = (d && d.itens) || []; } catch (e2) {}
+      itensImportacao = marcarDuplicidades(itensImportacao, existentes);
+    }
     const agora = new Date();
     loteImportacao = 'LOTE-' + agora.toISOString().slice(0, 10).replace(/-/g, '') + '-' +
       String(agora.getHours()).padStart(2, '0') + String(agora.getMinutes()).padStart(2, '0') + String(agora.getSeconds()).padStart(2, '0') +
@@ -2617,10 +2764,14 @@ $('imp-confirmar').onclick = async () => {
   $('imp-confirmar').textContent = 'Importando…';
   try {
     // Mesmo lote numa nova tentativa: reenvio não duplica.
-    const d = await api('extrato-importar', { lote: { idLote: loteImportacao, itens } });
+    const d = await api('extrato-importar', { lote: { idLote: loteImportacao, itens,
+      arquivo: arquivoImportacao, mesRef: mesRefPredominante(itens) } });
     $('imp-resultado').textContent = 'Importação concluída (lote ' + (d.idLote || loteImportacao) + '): ' +
-      (d.inseridos ?? 0) + ' inserido(s), ' + (d.ignorados ?? 0) + ' ignorado(s) por já existirem.';
-    itensImportacao = []; loteImportacao = ''; $('imp-arquivo').value = '';
+      (d.inseridos ?? 0) + ' inserido(s), ' + (d.ignorados ?? 0) + ' ignorado(s) por já existirem.' +
+      (d.documento ? ' Extrato arquivado como prova em Relatórios → Exportar documentos → Extratos bancários (' +
+        nomeMesChave(d.documento.mesRef) + ').' : '');
+    itensImportacao = []; loteImportacao = ''; arquivoImportacao = null; $('imp-arquivo').value = '';
+    documentosCarregados = false;
     $('imp-linhas').innerHTML = ''; $('imp-resumo-texto').textContent = '';
     document.querySelector('.imp-tabela-wrap').style.display = 'none';
     $('imp-confirmar').hidden = true;
@@ -2745,9 +2896,17 @@ async function dadosConselhoFiscal() {
     : bal.saldoAnteriorAno;
   const linhasMes = conselhoModo === 'mes' ? bal.linhas.slice(-1) : bal.linhas;
   let despesas = (rel.despesasDetalhadas || []).map(x=>Object.assign({tipo:'despesa'},x));
-  if (!despesas.length && !ehConselho()) {
-    try { const d = await api('lancamentos',{tipo:'despesa',limite:5000}); despesas=(d&&d.itens)||[]; } catch(e) {}
-  }
+  const chavePeriodo = inicio + '|' + fim;
+  if (dadosConselhoFiscal._periodo !== chavePeriodo) {
+    try {
+      const d = await api('relatorios', { deMes: inicio, ateMes: fim });
+      if (d && Array.isArray(d.despesasDetalhadas)) {
+        despesas = d.despesasDetalhadas.map(x=>Object.assign({tipo:'despesa'},x));
+        dadosConselhoFiscal._periodo = chavePeriodo;
+        dadosConselhoFiscal._despesas = despesas;
+      }
+    } catch(e) { if (dadosConselhoFiscal._despesas) despesas = dadosConselhoFiscal._despesas; }
+  } else if (dadosConselhoFiscal._despesas) despesas = dadosConselhoFiscal._despesas;
   despesas = despesas.filter(x=>{
     const chave=String(x.dataISO||'').slice(0,7); return chave>=inicio && chave<=fim;
   }).slice().sort((a,b)=>String(a.dataISO||'').localeCompare(String(b.dataISO||'')));
@@ -2850,7 +3009,7 @@ async function filtrarPresbiterio() {
   renderizar();
   $('presb-resultado').innerHTML = '<p class="muted">Filtrando entradas…</p>';
   try {
-    const d = await api('lancamentos', { tipo:'receita', limite:5000 });
+    const d = await api('lancamentos', { tipo:'receita', limite:5000, de: de || '', ate: ate || '' });
     const filtros = filtrosRelatorioTela();
     filtros.mesesBase = mesesResumoAtual().map(m=>m.mes);
     const itens = filtrarLancamentosRelatorio((d&&d.itens)||[], filtros, 'receita')
@@ -2939,6 +3098,226 @@ if(btnRelPdf) btnRelPdf.onclick=async()=>{
   }catch(e){ mostrarToast('Não consegui gerar: '+(e.message||e)); }
   finally{ btnRelPdf.disabled=false; btnRelPdf.textContent=textoOriginal; renderizar(); }
 };
+
+
+/* ---------------- Exportar documentos (pílula recolhida) ----------------
+   Categorias: Documentos de despesas, Documentos de entradas, Recibos e
+   Extratos bancários. Filtro Ano/Mês + busca por nome ou mês.
+   Imprimir/exportar PDF e baixar os arquivos originais em ZIP. */
+let docCategoria = '', listaDocumentos = [], docTotal = 0, docDeslocamento = 0;
+let documentosCarregados = false, docAnos = [];
+function filtrosDocumentosTela() {
+  return { categoria: docCategoria,
+    ano: $('doc-ano') ? $('doc-ano').value : '',
+    mesNumero: $('doc-mes-numero') ? $('doc-mes-numero').value : '',
+    busca: $('doc-busca') ? $('doc-busca').value.trim() : '' };
+}
+function rotuloCategoriaDocumento(id) {
+  const c = CATEGORIAS_DOCUMENTO.find(x => x.id === id);
+  return c ? c.rotulo : 'Documentos';
+}
+async function carregarDocumentos(mais) {
+  if (ehConselho() || !$('doc-lista')) return;
+  if (!docCategoria) { $('doc-status').textContent = 'Toque numa categoria para ver os documentos arquivados.'; return; }
+  $('doc-status').textContent = 'Carregando documentos…';
+  try {
+    const d = await api('documentos', { ...filtrosDocumentosTela(), limite: 100,
+      deslocamento: mais ? docDeslocamento : 0 });
+    const itens = (d && d.itens) || [];
+    listaDocumentos = mais ? listaDocumentos.concat(itens) : itens;
+    docTotal = (d && d.total != null) ? d.total : listaDocumentos.length;
+    docDeslocamento = listaDocumentos.length;
+    documentosCarregados = true;
+    // Anos disponíveis a partir dos meses arquivados.
+    const anos = [...new Set(((d && d.meses) || []).map(m => String(m.mes).slice(0, 4)))].sort().reverse();
+    if (anos.join() !== docAnos.join()) {
+      docAnos = anos;
+      const atual = $('doc-ano').value;
+      $('doc-ano').innerHTML = '<option value="">Todos os anos</option>' +
+        anos.map(a => '<option value="' + esc(a) + '"' + (a === atual ? ' selected' : '') + '>' + esc(a) + '</option>').join('');
+    }
+    const f = filtrosDocumentosTela();
+    $('doc-status').textContent = rotuloCategoriaDocumento(docCategoria) + ': ' + docTotal + ' documento(s)' +
+      (f.ano || f.mesNumero ? ' em ' + (f.mesNumero ? NOMES_MESES_UI[Number(f.mesNumero) - 1] + ' ' : '') + (f.ano || '') : '') +
+      (f.busca ? ' · busca “' + f.busca + '”' : '') + '. Mostrando ' + listaDocumentos.length + '.';
+    if ($('doc-mais')) $('doc-mais').hidden = !(d && d.temMais);
+    renderizarDocumentos();
+  } catch (e) { $('doc-status').textContent = e.message; }
+}
+function renderizarDocumentos() {
+  const ul = $('doc-lista'); if (!ul) return;
+  document.querySelectorAll('[data-doc-categoria]').forEach(b =>
+    b.classList.toggle('ativo', b.dataset.docCategoria === docCategoria));
+  ul.innerHTML = listaDocumentos.map((d, i) =>
+    '<li><div class="item-texto"><span>' + esc(d.nome || 'Documento') + '</span>' +
+    '<small class="muted">' + esc(ROTULOS_DOCUMENTO[d.tipo] || d.tipo) + ' · ' +
+    esc(d.mesRef ? nomeMesChave(d.mesRef) : 'sem mês') +
+    (d.descricao ? ' · ' + esc(d.descricao) : '') +
+    (d.origem === 'legado' ? ' · já estava no sistema' : '') + '</small></div>' +
+    '<div class="item-acoes">' +
+    '<button type="button" class="botao-mini" data-doc-abrir="' + i + '">Abrir</button>' +
+    '<button type="button" class="botao-mini" data-doc-imprimir-um="' + i + '">Imprimir / PDF</button>' +
+    '<button type="button" class="botao-mini" data-doc-baixar-um="' + i + '">Baixar</button>' +
+    '</div></li>').join('') ||
+    '<li>Nenhum documento nesta categoria/filtro ainda. Extratos importados, recibos e comprovantes aparecem aqui automaticamente.</li>';
+  ul.querySelectorAll('[data-doc-abrir]').forEach(b => b.onclick = () =>
+    abrirDocumento(listaDocumentos[Number(b.dataset.docAbrir)]).catch(e => { $('doc-status').textContent = e.message; }));
+  ul.querySelectorAll('[data-doc-imprimir-um]').forEach(b => b.onclick = () =>
+    imprimirDocumentos([listaDocumentos[Number(b.dataset.docImprimirUm)]]).catch(e => { $('doc-status').textContent = e.message; }));
+  ul.querySelectorAll('[data-doc-baixar-um]').forEach(b => b.onclick = () =>
+    baixarDocumento(listaDocumentos[Number(b.dataset.docBaixarUm)]).catch(e => { $('doc-status').textContent = e.message; }));
+}
+function base64ParaBytes(base64) {
+  const bin = atob(String(base64 || ''));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+function baixarBytes(bytes, nome, mime) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: mime || 'application/octet-stream' }));
+  const a = document.createElement('a'); a.href = url; a.download = nome;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+async function conteudoDocumento(doc) {
+  const d = await api('documento-baixar', { id: doc.id });
+  return d;
+}
+async function abrirDocumento(doc) {
+  if (!doc) return;
+  if (doc.tipo === 'recibo-criado') {
+    const d = await conteudoDocumento(doc);
+    if (d.recibo) { mostrar('recibos'); setTimeout(() => visualizarRecibo(d.recibo), 80); return; }
+  }
+  if (doc.url && !modoDemo) { window.open(doc.url, '_blank', 'noopener'); return; }
+  const d = await conteudoDocumento(doc);
+  const bytes = base64ParaBytes(d.base64);
+  const url = URL.createObjectURL(new Blob([bytes], { type: d.mime || doc.mime || 'application/pdf' }));
+  window.open(url, '_blank', 'noopener');
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+async function baixarDocumento(doc) {
+  if (!doc) return;
+  const d = await conteudoDocumento(doc);
+  if (d.recibo) { imprimirDocumentos([doc]); return; }
+  baixarBytes(base64ParaBytes(d.base64), d.nome || doc.nome || 'documento', d.mime || doc.mime);
+  mostrarToast('Documento baixado: ' + (d.nome || doc.nome));
+}
+/* Folha de impressão/PDF: índice + cada documento numa página.
+   Recibo criado vira a folha do recibo; foto entra inteira; PDF entra
+   incorporado (o navegador imprime o conteúdo) e o original também pode
+   ser baixado em ZIP, sem perda. */
+async function imprimirDocumentos(documentos) {
+  const lista = (documentos || []).filter(Boolean);
+  if (!lista.length) { $('doc-status').textContent = 'Nenhum documento para imprimir neste filtro.'; return; }
+  $('doc-status').textContent = 'Preparando ' + lista.length + ' documento(s) para imprimir/exportar PDF…';
+  const f = filtrosDocumentosTela();
+  const titulo = rotuloCategoriaDocumento(docCategoria) +
+    (f.mesNumero || f.ano ? ' — ' + (f.mesNumero ? NOMES_MESES_UI[Number(f.mesNumero) - 1] + ' ' : '') + (f.ano || '') : '');
+  let corpo = '<table><thead><tr><th>#</th><th>Documento</th><th>Tipo</th><th>Mês</th></tr></thead><tbody>' +
+    lista.map((d, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(d.nome) + '</td><td>' +
+      esc(ROTULOS_DOCUMENTO[d.tipo] || d.tipo) + '</td><td>' + esc(d.mesRef ? nomeMesChave(d.mesRef) : '') +
+      '</td></tr>').join('') + '</tbody></table>';
+  for (let i = 0; i < lista.length; i++) {
+    const doc = lista[i];
+    corpo += '<div class="doc-pagina"><h3>' + (i + 1) + '. ' + esc(doc.nome) + '</h3>' +
+      '<p class="muted">' + esc(ROTULOS_DOCUMENTO[doc.tipo] || doc.tipo) + ' · ' +
+      esc(doc.mesRef ? nomeMesChave(doc.mesRef) : '') + (doc.descricao ? ' · ' + esc(doc.descricao) : '') + '</p>';
+    try {
+      const d = await conteudoDocumento(doc);
+      if (d.recibo) corpo += folhaReciboHtml(d.recibo);
+      else if (String(d.mime || doc.mime).startsWith('image/')) {
+        corpo += '<img class="doc-imagem" src="data:' + esc(d.mime || doc.mime) + ';base64,' + d.base64 + '" alt="' + esc(doc.nome) + '">';
+      } else if ((d.mime || doc.mime) === 'application/pdf') {
+        const url = URL.createObjectURL(new Blob([base64ParaBytes(d.base64)], { type: 'application/pdf' }));
+        corpo += '<object class="doc-pdf" data="' + url + '" type="application/pdf">' +
+          '<p>PDF: ' + esc(doc.nome) + ' — se não aparecer na impressão, baixe o arquivo original em “Baixar arquivos (ZIP)”.</p></object>';
+      } else {
+        corpo += '<p>Arquivo ' + esc(doc.nome) + ' (' + esc(d.mime || doc.mime || 'documento') +
+          '): baixe o original em “Baixar arquivos (ZIP)” para anexar como prova.</p>';
+      }
+    } catch (e) {
+      corpo += '<p>Não consegui carregar este documento agora: ' + esc(e.message) + '</p>';
+    }
+    corpo += '</div>';
+  }
+  $('doc-status').textContent = lista.length + ' documento(s) prontos. Na janela de impressão, escolha “Salvar como PDF” para exportar.';
+  imprimirFolha(titulo, corpo);
+}
+async function baixarDocumentosZip() {
+  if (!listaDocumentos.length) { $('doc-status').textContent = 'Nenhum documento para baixar neste filtro.'; return; }
+  $('doc-status').textContent = 'Preparando ZIP com ' + listaDocumentos.length + ' documento(s)…';
+  const entradas = new Map();
+  const indice = ['Tesouraria IPVP 2.0 — ' + rotuloCategoriaDocumento(docCategoria), ''];
+  for (let i = 0; i < listaDocumentos.length; i++) {
+    const doc = listaDocumentos[i];
+    indice.push((i + 1) + '. ' + doc.nome + ' · ' + (ROTULOS_DOCUMENTO[doc.tipo] || doc.tipo) +
+      ' · ' + (doc.mesRef || '') + (doc.descricao ? ' · ' + doc.descricao : ''));
+    try {
+      const d = await conteudoDocumento(doc);
+      if (d.recibo) {
+        const html = '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>' +
+          esc(doc.nome) + '</title></head><body>' + folhaReciboHtml(d.recibo) + '</body></html>';
+        entradas.set(nomeArquivoDocumento(doc, i).replace(/\.[^.]+$/, '') + '.html',
+          new TextEncoder().encode(html));
+      } else {
+        entradas.set(nomeArquivoDocumento(doc, i), base64ParaBytes(d.base64));
+      }
+    } catch (e) { indice.push('   (não baixou: ' + e.message + ')'); }
+  }
+  entradas.set('00 - Indice.txt', new TextEncoder().encode(indice.join('\n')));
+  const f = filtrosDocumentosTela();
+  const nomeZip = 'documentos-' + (docCategoria || 'todos') +
+    (f.ano ? '-' + f.ano : '') + (f.mesNumero ? '-' + f.mesNumero : '') + '.zip';
+  baixarBytes(zipStore(entradas), nomeZip, 'application/zip');
+  $('doc-status').textContent = 'ZIP baixado com ' + (entradas.size - 1) + ' documento(s) originais + índice.';
+}
+document.querySelectorAll('[data-doc-categoria]').forEach(b => b.onclick = () => {
+  docCategoria = b.dataset.docCategoria;
+  const envio = $('doc-envio-categoria'); if (envio) envio.value = docCategoria;
+  renderizarDocumentos();
+  carregarDocumentos(false).catch(() => {});
+});
+if ($('documentos-area')) $('documentos-area').addEventListener('toggle', ev => {
+  if (ev.target.open && !ehConselho() && docCategoria && !documentosCarregados) carregarDocumentos(false).catch(() => {});
+});
+['doc-ano', 'doc-mes-numero'].forEach(id => { if ($(id)) $(id).onchange = () => carregarDocumentos(false).catch(() => {}); });
+if ($('doc-buscar')) $('doc-buscar').onclick = () => carregarDocumentos(false).catch(() => {});
+let docBuscaTimer = null;
+if ($('doc-busca')) $('doc-busca').addEventListener('input', () => {
+  clearTimeout(docBuscaTimer); docBuscaTimer = setTimeout(() => carregarDocumentos(false).catch(() => {}), 450);
+});
+if ($('doc-mais')) $('doc-mais').onclick = () => carregarDocumentos(true).catch(() => {});
+if ($('doc-imprimir')) $('doc-imprimir').onclick = () => imprimirDocumentos(listaDocumentos).catch(e => { $('doc-status').textContent = e.message; });
+if ($('doc-baixar-zip')) $('doc-baixar-zip').onclick = () => baixarDocumentosZip().catch(e => { $('doc-status').textContent = e.message; });
+if ($('doc-envio-botao')) $('doc-envio-botao').onclick = async () => {
+  const arquivo = $('doc-envio-arquivo').files[0];
+  const categoria = $('doc-envio-categoria').value;
+  const mesRef = $('doc-envio-mes').value;
+  if (!arquivo) { $('doc-envio-status').textContent = 'Escolha o arquivo para arquivar.'; return; }
+  if (!mesRef) { $('doc-envio-status').textContent = 'Escolha o mês de referência do documento.'; return; }
+  const tipoPorCategoria = { despesas: 'comprovante', entradas: 'comprovante', recibos: 'recibo-importado', extratos: 'extrato' };
+  $('doc-envio-botao').disabled = true;
+  $('doc-envio-status').textContent = 'Arquivando ' + arquivo.name + '…';
+  try {
+    const base64 = await lerArquivoBase64(arquivo);
+    const d = await api('documento-upload', { tipoDocumento: tipoPorCategoria[categoria] || 'comprovante',
+      categoria, mesRef, nome: arquivo.name,
+      mime: arquivo.type || (arquivo.name.toLowerCase().endsWith('.pdf') ? 'application/pdf'
+        : arquivo.name.toLowerCase().endsWith('.xlsx')
+          ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/octet-stream'),
+      base64, descricao: $('doc-envio-descricao').value.trim() });
+    const doc = d && d.documento;
+    $('doc-envio-status').textContent = doc && doc.jaArquivado
+      ? 'Este arquivo já estava arquivado (' + nomeMesChave(doc.mesRef) + '); não duplicou.'
+      : '✓ Documento arquivado em ' + rotuloCategoriaDocumento(categoria) + ' · ' + nomeMesChave(mesRef) + '.';
+    $('doc-envio-arquivo').value = ''; $('doc-envio-descricao').value = '';
+    docCategoria = categoria; documentosCarregados = false;
+    await carregarDocumentos(false);
+  } catch (e) { $('doc-envio-status').textContent = e.message; }
+  finally { $('doc-envio-botao').disabled = false; }
+};
+
 
 /* ---------------- Histórico 2026 (relatório; conselho pode ver) ---------------- */
 async function carregarHistorico() {
@@ -3084,7 +3463,7 @@ $('saldo-form').onsubmit = async ev => {
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20261224-tesouraria2-25';
+const VERSAO_APP = '20261225-tesouraria2-26';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });

@@ -7,11 +7,11 @@
 <meta name="application-name" content="Tesouraria IPVP 2.0">
 <meta name="apple-mobile-web-app-title" content="Tesouraria">
 <title>Tesouraria IPVP 2.0 — Versão 2.0 · 2027</title>
-<link rel="manifest" href="manifest.webmanifest?v=20261224-tesouraria2-25">
-<link rel="apple-touch-icon" href="icone-180.png?v=20261224-tesouraria2-25">
-<link rel="icon" href="icone-192.png?v=20261224-tesouraria2-25">
+<link rel="manifest" href="manifest.webmanifest?v=20261225-tesouraria2-26">
+<link rel="apple-touch-icon" href="icone-180.png?v=20261225-tesouraria2-26">
+<link rel="icon" href="icone-192.png?v=20261225-tesouraria2-26">
 <script>try{var t=localStorage.getItem('tesouraria2-tema');if(t==='escuro')document.documentElement.dataset.tema='escuro';}catch(e){}</script>
-<link rel="stylesheet" href="styles.css?v=20261224-tesouraria2-25">
+<link rel="stylesheet" href="styles.css?v=20261225-tesouraria2-26">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -48,7 +48,7 @@
 </div>
 <main>
   <section id="login" class="cartao">
-    <p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 25</p>
+    <p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 26</p>
     <h1>Tesouraria IPVP 2.0</h1>
     <p class="muted">Use o usuário e a senha definidos na instalação.</p>
     <form id="login-form" method="post" action="#">
@@ -146,9 +146,9 @@
       </div><div class="acoes"><button id="receita-cancelar" class="secundario" type="button">Cancelar</button><button class="primario salvar-grande" type="submit">Salvar Receita</button></div>
       <p id="receita-resultado" role="status"></p></form>
     </div>
-    <button type="button" class="secundario importar-aba" data-importar-origem="receitas"><span class="icone icone-inline" aria-hidden="true"><svg><use href="#i-importar"/></svg></span> Importar extrato Sicoob (PDF)</button>
+    <button type="button" class="secundario importar-aba" data-importar-origem="receitas"><span class="icone icone-inline" aria-hidden="true"><svg><use href="#i-importar"/></svg></span> Importar extrato bancário (PDF)</button>
     <div class="cartao historico-tipo"><h3>Todas as entradas</h3>
-      <p id="receita-hist-status" class="muted" role="status"></p><div id="receita-historico" class="tabela-wrap tabela-lancamentos"></div>
+      <p id="receita-hist-status" class="muted" role="status"></p><div id="receita-historico" class="tabela-wrap tabela-lancamentos"></div><button id="receita-hist-mais" class="secundario hist-mais" type="button" hidden>Mostrar mais entradas</button>
     </div>
   </section>
 
@@ -165,9 +165,9 @@
       </div><div class="acoes"><button id="despesa-cancelar" class="secundario" type="button">Cancelar</button><button class="primario salvar-grande" type="submit">Salvar Despesa</button></div>
       <p id="despesa-resultado" role="status"></p></form>
     </div>
-    <button type="button" class="secundario importar-aba" data-importar-origem="despesas"><span class="icone icone-inline" aria-hidden="true"><svg><use href="#i-importar"/></svg></span> Importar extrato Sicoob (PDF)</button>
+    <button type="button" class="secundario importar-aba" data-importar-origem="despesas"><span class="icone icone-inline" aria-hidden="true"><svg><use href="#i-importar"/></svg></span> Importar extrato bancário (PDF)</button>
     <div class="cartao historico-tipo"><h3>Todas as saídas</h3>
-      <p id="despesa-hist-status" class="muted" role="status"></p><div id="despesa-historico" class="tabela-wrap tabela-lancamentos"></div>
+      <p id="despesa-hist-status" class="muted" role="status"></p><div id="despesa-historico" class="tabela-wrap tabela-lancamentos"></div><button id="despesa-hist-mais" class="secundario hist-mais" type="button" hidden>Mostrar mais saídas</button>
     </div>
   </section>
 
@@ -252,6 +252,57 @@
       <p id="rel-cache-info" class="muted"></p>
       <button id="sincronizar-ano-rel" class="secundario" type="button"><span class="icone icone-inline" aria-hidden="true"><svg><use href="#i-sincronizar"/></svg></span> Sincronizar ano todo</button>
       <div class="rel-saida" id="rel-saida"><h3>Gerar relatório</h3><p id="rel-objetivo-resumo" class="muted" role="status"></p><label id="rel-formato-pnob-campo">Formato do Presbitério <select id="rel-formato-pnob"><option value="pdf" selected>PDF</option><option value="xlsx">XLSX no modelo oficial</option></select></label><div class="rel-saida-acoes"><button id="rel-pdf" class="primario" type="button">Imprimir / salvar PDF</button></div></div>
+
+      <details class="documentos-pilula" id="documentos-area">
+        <summary><span>Exportar documentos</span><small>Despesas · Entradas · Recibos · Extratos</small></summary>
+        <div class="documentos-corpo">
+          <div class="doc-categorias" role="group" aria-label="Categoria de documentos">
+            <button type="button" data-doc-categoria="despesas">Documentos de despesas</button>
+            <button type="button" data-doc-categoria="entradas">Documentos de entradas</button>
+            <button type="button" data-doc-categoria="recibos">Recibos</button>
+            <button type="button" data-doc-categoria="extratos">Extratos bancários</button>
+          </div>
+          <div class="rel-filtros-grade doc-filtros">
+            <label>Ano <select id="doc-ano"><option value="">Todos os anos</option></select></label>
+            <label>Mês
+              <select id="doc-mes-numero">
+                <option value="">Todos os meses</option>
+                <option value="01">Janeiro</option><option value="02">Fevereiro</option><option value="03">Março</option>
+                <option value="04">Abril</option><option value="05">Maio</option><option value="06">Junho</option>
+                <option value="07">Julho</option><option value="08">Agosto</option><option value="09">Setembro</option>
+                <option value="10">Outubro</option><option value="11">Novembro</option><option value="12">Dezembro</option>
+              </select>
+            </label>
+            <label>Buscar <input id="doc-busca" type="search" placeholder="Nome ou mês (ex.: janeiro, 01/2027)…" autocomplete="off"></label>
+            <button id="doc-buscar" class="secundario" type="button">Buscar</button>
+          </div>
+          <p id="doc-status" class="muted" role="status">Toque numa categoria para ver os documentos arquivados.</p>
+          <ul id="doc-lista" class="lista lista-acoes"></ul>
+          <div class="acoes documentos-acoes">
+            <button id="doc-mais" class="secundario" type="button" hidden>Mostrar mais</button>
+            <button id="doc-imprimir" class="primario" type="button">Imprimir / exportar PDF</button>
+            <button id="doc-baixar-zip" class="secundario" type="button">Baixar arquivos (ZIP)</button>
+          </div>
+          <details class="documentos-enviar">
+            <summary>Enviar documento para arquivar</summary>
+            <div class="form-grade">
+              <label>Categoria
+                <select id="doc-envio-categoria">
+                  <option value="despesas">Documentos de despesas</option>
+                  <option value="entradas">Documentos de entradas</option>
+                  <option value="recibos">Recibos</option>
+                  <option value="extratos">Extratos bancários</option>
+                </select>
+              </label>
+              <label>Mês de referência <input id="doc-envio-mes" type="month"></label>
+              <label class="largo">Descrição (opcional) <input id="doc-envio-descricao" maxlength="200" placeholder="Ex.: extrato de janeiro, nota do material…"></label>
+              <label class="largo">Arquivo <input id="doc-envio-arquivo" type="file" accept="image/*,application/pdf,.xlsx"></label>
+            </div>
+            <button id="doc-envio-botao" class="primario" type="button">Arquivar documento</button>
+            <p id="doc-envio-status" role="status"></p>
+          </details>
+        </div>
+      </details>
       <button type="button" class="cartao atalho-destaque historico-relatorios" data-abrir-historico="relatorios"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-historico"/></svg></span><span><strong>Histórico 2026</strong><small>Entradas, saídas e saldo do ano anterior</small></span><span aria-hidden="true">›</span></button>
     </div>
   </section>
@@ -276,7 +327,7 @@
         <button class="secundario" type="submit">Buscar</button>
       </form>
       <p id="lanc-status" class="muted" role="status"></p>
-      <ul id="lanc-lista" class="lista lista-acoes"></ul><button id="lanc-pdf" class="secundario" type="button">Imprimir / salvar extrato em PDF</button>
+      <ul id="lanc-lista" class="lista lista-acoes"></ul><button id="lanc-mais" class="secundario hist-mais" type="button" hidden>Mostrar mais lançamentos</button><button id="lanc-pdf" class="secundario" type="button">Imprimir / salvar extrato em PDF</button>
     </div>
     <div id="lanc-editor" class="cartao confirmacao" hidden>
       <h3 id="lanc-editor-titulo">Editar lançamento</h3>
@@ -394,8 +445,8 @@
   <section id="importar" hidden>
     <div class="cartao">
       <div class="cabecalho-cartao"><button type="button" class="voltar" id="importar-voltar">‹ Voltar</button></div>
-      <h2>Importar extrato Sicoob</h2>
-      <p class="muted">Envie o <strong>PDF do extrato Sicoob</strong> (ou XLSX). O aplicativo reconhece data, descrição, entradas e saídas, sugere categoria e membro do dízimo e <strong>marca o que já foi lançado</strong>. Nada grava antes de você revisar e tocar em importar.</p>
+      <h2>Importar extrato bancário</h2>
+      <p class="muted">Envie o <strong>PDF do extrato do banco</strong> (ou XLSX). O aplicativo reconhece data, descrição, entradas e saídas, sugere categoria e membro do dízimo e <strong>marca o que já foi lançado</strong>. Ao importar, o arquivo do extrato fica <strong>arquivado como prova</strong> em Relatórios → Documentos/Anexos, no mês dos lançamentos. Nada grava antes de você revisar e tocar em importar.</p>
       <label>Arquivo do extrato <input id="imp-arquivo" type="file" accept=".xlsx,.pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/pdf"></label>
       <p id="imp-status" role="status"></p>
       <div id="imp-previa" hidden>
@@ -489,7 +540,7 @@
   <section id="mais" hidden>
     <div class="cartao"><div class="cabecalho-cartao"><h2>Mais</h2><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
       <p id="mais-quem" class="muted"></p>
-      <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 25</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
+      <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 26</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
       <button type="button" id="mais-saldo-abertura" class="atalho-destaque atalho-mais" data-atalho="saldo-abertura" hidden><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-saldo"/></svg></span><span><strong>Saldo 2026 — abertura de 2027</strong><small>Só pastor · preparado para a virada do ano (01/01/2027)</small></span><span aria-hidden="true">›</span></button>
       <div id="mais-atalhos" class="atalhos">
         <button type="button" data-atalho="lancar"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-lancar"/></svg></span><strong>Lançar vários</strong><small>Várias entradas ou saídas de uma vez</small></button>
@@ -536,6 +587,6 @@
   <button data-tela="recibos" id="nav-recibos"><span class="icone" aria-hidden="true"><svg><use href="#i-recibos"/></svg></span>Recibos</button>
   <button data-tela="relatorios" id="nav-relatorios"><span class="icone" aria-hidden="true"><svg><use href="#i-relatorios"/></svg></span>Relatórios</button>
 </nav>
-<script src="app.js?v=20261224-tesouraria2-25"></script>
+<script src="app.js?v=20261225-tesouraria2-26"></script>
 </body>
 </html>

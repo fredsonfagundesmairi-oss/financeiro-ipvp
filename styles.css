@@ -795,3 +795,35 @@ span.barra-rec{background:linear-gradient(90deg,#56ccf2,#1565d8)}
   .saldo-card{position:static}
   .saldo-card h2{font-size:52px;margin:10px 0 6px}
 }
+
+/* FIN26: Exportar documentos (pílula recolhida) + arquivo de provas */
+.documentos-pilula{margin-top:18px;border-radius:999px;border:1px solid rgba(14,77,100,.30);
+  background:linear-gradient(120deg,rgba(14,77,100,.10),rgba(201,162,39,.16));
+  box-shadow:0 10px 24px -16px rgba(10,37,64,.55),inset 0 1px 0 #fff;overflow:hidden}
+.documentos-pilula[open]{border-radius:24px}
+.documentos-pilula>summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;gap:2px 14px;
+  align-items:baseline;justify-content:space-between;padding:16px 20px;min-height:56px}
+.documentos-pilula>summary::-webkit-details-marker{display:none}
+.documentos-pilula>summary span{font-size:18px;font-weight:900}
+.documentos-pilula>summary span::after{content:" ▾";font-weight:700;opacity:.65}
+.documentos-pilula[open]>summary span::after{content:" ▴"}
+.documentos-pilula>summary small{opacity:.78;font-weight:700}
+.documentos-corpo{padding:0 18px 18px}
+:root[data-tema=escuro] .documentos-pilula{background:linear-gradient(120deg,rgba(124,196,255,.14),rgba(240,194,104,.12));border-color:rgba(255,255,255,.20)}
+.doc-categorias{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:4px 0 14px}
+@media(min-width:760px){.doc-categorias{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.doc-categorias button{min-height:54px;padding:10px;border-radius:18px;border:1px solid rgba(14,77,100,.30);
+  background:rgba(255,255,255,.60);color:inherit;font-weight:850;line-height:1.2;
+  box-shadow:0 8px 20px -14px rgba(10,37,64,.55),inset 0 1px 0 #fff}
+.doc-categorias button.ativo{background:linear-gradient(120deg,#0e4d64,#1565d8);color:#fff;border-color:transparent}
+:root[data-tema=escuro] .doc-categorias button{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.22)}
+.doc-filtros{align-items:end}
+.documentos-acoes{flex-wrap:wrap}
+.documentos-acoes button{flex:1 1 220px;min-height:54px}
+.documentos-enviar{margin-top:16px;padding:14px 16px;border-radius:18px;border:1px dashed rgba(14,77,100,.35)}
+.documentos-enviar summary{cursor:pointer;font-weight:850;min-height:44px;display:flex;align-items:center}
+.hist-mais{width:100%;margin-top:12px;min-height:52px;border-radius:18px!important;font-weight:800}
+.doc-pagina{break-before:page;page-break-before:always;margin-top:18px}
+.doc-imagem{display:block;max-width:100%;max-height:240mm;margin:10px auto;object-fit:contain}
+.doc-pdf{display:block;width:100%;height:245mm;border:0}
+@media print{.doc-pagina{break-before:page}.doc-imagem{max-height:250mm}}
