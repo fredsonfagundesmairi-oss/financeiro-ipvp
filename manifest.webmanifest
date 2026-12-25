@@ -1,5 +1,5 @@
 {
-  "background_color": "#0a2540",
+  "background_color": "#232326",
   "display": "standalone",
   "icons": [
     {
@@ -24,9 +24,9 @@
   "lang": "pt-BR",
   "name": "Tesouraria IPVP 2.0",
   "scope": "./",
-  "short_name": "Tesouraria 2.0",
+  "short_name": "Tesouraria",
   "start_url": "./",
-  "theme_color": "#0a2540",
+  "theme_color": "#232326",
   "id": "./",
   "description": "Tesouraria IPVP 2.0 — Versão 2.0 · 2027"
 }
