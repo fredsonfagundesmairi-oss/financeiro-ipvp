@@ -7,11 +7,11 @@
 <meta name="application-name" content="Tesouraria IPVP 2.0">
 <meta name="apple-mobile-web-app-title" content="Tesouraria">
 <title>Tesouraria IPVP 2.0 — Versão 2.0 · 2027</title>
-<link rel="manifest" href="manifest.webmanifest?v=20261225-tesouraria2-26">
-<link rel="apple-touch-icon" href="icone-180.png?v=20261225-tesouraria2-26">
-<link rel="icon" href="icone-192.png?v=20261225-tesouraria2-26">
+<link rel="manifest" href="manifest.webmanifest?v=20261225-tesouraria2-27">
+<link rel="apple-touch-icon" href="icone-180.png?v=20261225-tesouraria2-27">
+<link rel="icon" href="icone-192.png?v=20261225-tesouraria2-27">
 <script>try{var t=localStorage.getItem('tesouraria2-tema');if(t==='escuro')document.documentElement.dataset.tema='escuro';}catch(e){}</script>
-<link rel="stylesheet" href="styles.css?v=20261225-tesouraria2-26">
+<link rel="stylesheet" href="styles.css?v=20261225-tesouraria2-27">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -38,17 +38,12 @@
   <button type="button" id="topo-mais" class="pilula topo-mais" data-atalho="mais" aria-label="Mais opções">•••</button><button id="tema" class="pilula" aria-label="Alternar claro e escuro">☀/☾</button>
 </header>
 
-<div id="demo-banner" class="demo-banner" hidden>
-  <strong>DEMONSTRAÇÃO</strong><span>Dados fictícios — nada é gravado na planilha.</span>
-  <span class="demo-trocar">Ver como:
-    <button type="button" data-demo-papel="pastor">Pastor</button>
-    <button type="button" data-demo-papel="tesoureira">Tesoureira</button>
-    <button type="button" data-demo-papel="conselho">Conselho</button>
-  </span>
+<div id="visitante-banner" class="visitante-banner" hidden>
+  <strong>VISITANTE</strong><span>Somente conhecer o aplicativo — números e dados bloqueados. Nada é gravado.</span>
 </div>
 <main>
   <section id="login" class="cartao">
-    <p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 26</p>
+    <p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 27</p>
     <h1>Tesouraria IPVP 2.0</h1>
     <p class="muted">Use o usuário e a senha definidos na instalação.</p>
     <form id="login-form" method="post" action="#">
@@ -64,17 +59,8 @@
     <label class="salvar-acesso"><input id="salvar-senha" type="checkbox"> <span>Salvar senha neste aparelho<small>Nos próximos acessos entra sem digitar. A senha não fica guardada: só um acesso revogável deste aparelho.</small></span></label>
     <button id="entrar" type="submit" class="primario">Entrar</button>
     </form>
+    <p class="visitante-login">Clique <button type="button" id="entrar-visitante" class="visitante-link">aqui</button> para entrar como visitante</p>
     <p id="login-erro" class="erro" role="alert"></p>
-    <div class="demo-caixa">
-      <strong>Quer só conhecer?</strong>
-      <p class="muted">Veja o aplicativo funcionando com dados fictícios, sem senha e sem tocar na planilha verdadeira.</p>
-      <button type="button" id="ver-demonstracao" class="primario demo-botao">▶ Ver demonstração</button>
-      <div class="demo-papeis" role="group" aria-label="Entrar na demonstração como">
-        <button type="button" class="secundario" data-demo-papel="pastor">Pastor</button>
-        <button type="button" class="secundario" data-demo-papel="tesoureira">Tesoureira</button>
-        <button type="button" class="secundario" data-demo-papel="conselho">Conselho</button>
-      </div>
-    </div>
     <details><summary>Configuração avançada</summary>
       <p class="muted">O backend oficial já está configurado. Use este campo somente se for necessário trocar a URL neste aparelho; deixe vazio e salve para voltar ao padrão.</p>
       <label>URL alternativa do backend <input id="backend" placeholder="Cole somente para trocar neste aparelho"></label>
@@ -540,7 +526,7 @@
   <section id="mais" hidden>
     <div class="cartao"><div class="cabecalho-cartao"><h2>Mais</h2><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
       <p id="mais-quem" class="muted"></p>
-      <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 26</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
+      <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 27</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
       <button type="button" id="mais-saldo-abertura" class="atalho-destaque atalho-mais" data-atalho="saldo-abertura" hidden><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-saldo"/></svg></span><span><strong>Saldo 2026 — abertura de 2027</strong><small>Só pastor · preparado para a virada do ano (01/01/2027)</small></span><span aria-hidden="true">›</span></button>
       <div id="mais-atalhos" class="atalhos">
         <button type="button" data-atalho="lancar"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-lancar"/></svg></span><strong>Lançar vários</strong><small>Várias entradas ou saídas de uma vez</small></button>
@@ -587,6 +573,6 @@
   <button data-tela="recibos" id="nav-recibos"><span class="icone" aria-hidden="true"><svg><use href="#i-recibos"/></svg></span>Recibos</button>
   <button data-tela="relatorios" id="nav-relatorios"><span class="icone" aria-hidden="true"><svg><use href="#i-relatorios"/></svg></span>Relatórios</button>
 </nav>
-<script src="app.js?v=20261225-tesouraria2-26"></script>
+<script src="app.js?v=20261225-tesouraria2-27"></script>
 </body>
 </html>

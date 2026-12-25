@@ -1030,6 +1030,8 @@ function apagarAcessoSalvo() { localStorage.removeItem('tesouraria2-acesso-salvo
 // Só ocultam quando a pessoa toca no olho; sair/voltar não altera.
 // Esta preferência NÃO é salva em nenhum armazenamento.
 let valoresVisiveis = true;
+let modoVisitante = false;
+const ehVisitante = () => modoVisitante;
 let dadosPainel = null, dadosRelatorios = null, dadosDizimos = null;
 let dadosHistorico = null, origemHistorico = 'mais';
 let dadosSaldoAbertura = null, enviandoSaldoAbertura = false;
@@ -1044,283 +1046,221 @@ const ehConselho = () => papel === 'conselho';
 // O campo de configuração continua apenas como troca opcional neste aparelho.
 const BACKEND_PADRAO = 'https://script.google.com/macros/s/AKfycbxuXkZTjr3j2UBjs4VYQsOjXDEWqLawi7U2pegaiOxwp1uUae4DZVIzEAo-4jA9UxBL/exec';
 const backend = () => (localStorage.getItem('tesouraria2-backend') || '').trim() || BACKEND_PADRAO;
-const moeda = v => valoresVisiveis ? moedaReal(v) : 'R$ ••••';
-const moedaAssinada = (tipo, v) => valoresVisiveis ? (tipo === 'despesa' ? '− ' : '+ ') + moedaReal(Math.abs(Number(v) || 0)) : 'R$ ••••';
+const moeda = v => (valoresVisiveis && !modoVisitante) ? moedaReal(v) : 'R$ ••••';
+const moedaAssinada = (tipo, v) => (valoresVisiveis && !modoVisitante) ? (tipo === 'despesa' ? '− ' : '+ ') + moedaReal(Math.abs(Number(v) || 0)) : 'R$ ••••';
 const olhoAberto = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
 const olhoFechado = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.9 4.6A10.8 10.8 0 0 1 12 4c6.5 0 10 8 10 8a18.5 18.5 0 0 1-2.2 3.1M6.6 6.6C3.8 8.4 2 12 2 12s3.5 8 10 8c1.5 0 2.9-.4 4.1-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m2 2 20 20"/></svg>';
 
-/* ================= MODO DEMONSTRAÇÃO (dados fictícios) =================
-   Para o Pr. Fredson ver/assimilar antes da instalação definitiva.
-   Nada aqui chama o backend nem toca na planilha: tudo vive só na
-   memória desta aba e some ao fechar/recarregar. */
-let modoDemo = false;
-const DEMO_NOMES = { pastor: 'Pr. Fredson (demonstração)', tesoureira: 'Jucirene (demonstração)', conselho: 'Conselho (demonstração)' };
-function demoEstadoInicial() {
-  const lanc = [
-    { tipo:'receita', id:1, data:'01/01/2027', dataISO:'2027-01-01', descricao:'Saldo 2026', categoria:'Outras Receitas', valor:583.15, usuario:'Demonstração' },
-    { tipo:'receita', id:2, data:'03/01/2027', dataISO:'2027-01-03', descricao:'Membro Exemplo A', categoria:'Dízimo', valor:450, usuario:'Demonstração' },
-    { tipo:'receita', id:3, data:'03/01/2027', dataISO:'2027-01-03', descricao:'Oferta do culto de domingo', categoria:'Oferta', valor:286.50, usuario:'Demonstração' },
-    { tipo:'receita', id:4, data:'10/01/2027', dataISO:'2027-01-10', descricao:'Membro Exemplo B', categoria:'Dízimo', valor:620, usuario:'Demonstração' },
-    { tipo:'receita', id:5, data:'10/01/2027', dataISO:'2027-01-10', descricao:'Oferta missões', categoria:'Ofertas Específicas', valor:340, usuario:'Demonstração' },
-    { tipo:'despesa', id:1, data:'05/01/2027', dataISO:'2027-01-05', descricao:'Energia elétrica (exemplo)', categoria:'Causas Locais', valor:312.40, usuario:'Demonstração' },
-    { tipo:'despesa', id:2, data:'08/01/2027', dataISO:'2027-01-08', descricao:'Material de limpeza (exemplo)', categoria:'Patrimônio', valor:148.90, usuario:'Demonstração' },
-    { tipo:'despesa', id:3, data:'12/01/2027', dataISO:'2027-01-12', descricao:'Ajuda social (exemplo)', categoria:'Ação Social', valor:200, usuario:'Demonstração' }
+/* ================= VISITANTE (somente conhecer) =================
+   Sem senha, sem backend, sem dados reais e sem gravar nada. As telas
+   são as mesmas, preenchidas só com rótulos genéricos de exemplo; todos
+   os números ficam bloqueados/mascarados e toda ação de salvar, editar,
+   excluir, importar, imprimir, baixar ou sincronizar é recusada. */
+function visitanteEstadoInicial() {
+  const dataExemplo = '••/••/••••';
+  const lancamentos = [
+    { tipo:'receita', id:1, data:dataExemplo, dataISO:'2027-01-03', descricao:'Membro de exemplo', categoria:'Dízimo', valor:1, usuario:'Visitante' },
+    { tipo:'receita', id:2, data:dataExemplo, dataISO:'2027-01-04', descricao:'Oferta de exemplo', categoria:'Oferta', valor:1, usuario:'Visitante' },
+    { tipo:'receita', id:3, data:dataExemplo, dataISO:'2027-01-05', descricao:'Oferta específica de exemplo', categoria:'Ofertas Específicas', valor:1, usuario:'Visitante' },
+    { tipo:'receita', id:4, data:dataExemplo, dataISO:'2027-01-06', descricao:'Parceria de exemplo', categoria:'Parcerias', valor:1, usuario:'Visitante' },
+    { tipo:'despesa', id:1, data:dataExemplo, dataISO:'2027-01-07', descricao:'Despesa de exemplo', categoria:'Causas Locais', valor:1, usuario:'Visitante' },
+    { tipo:'despesa', id:2, data:dataExemplo, dataISO:'2027-01-08', descricao:'Patrimônio de exemplo', categoria:'Patrimônio', valor:1, usuario:'Visitante' },
+    { tipo:'despesa', id:3, data:dataExemplo, dataISO:'2027-01-09', descricao:'Ação social de exemplo', categoria:'Ação Social', valor:1, usuario:'Visitante' }
   ];
-  const linhasHist = [];
-  const catsRec = [['Dízimo', 11800], ['Oferta', 760], ['Ofertas Específicas', 1550], ['Parcerias', 1500]];
-  const catsDes = [['Sustento Pastoral', 7900], ['Patrimônio', 3900], ['Causas Locais', 1950], ['Outras Despesas', 1720], ['Verba Presbiterial', 335], ['Ação Social', 45]];
+  const historicoLinhas = [];
+  const catsRec = ['Dízimo','Oferta','Ofertas Específicas','Parcerias'];
+  const catsDes = ['Sustento Pastoral','Patrimônio','Causas Locais','Outras Despesas','Verba Presbiterial','Ação Social'];
   for (let mes = 1; mes <= 12; mes++) {
-    const fator = 0.92 + ((mes * 7) % 5) * 0.04;
-    catsRec.forEach(([categoria, base]) => linhasHist.push({ mes, tipo:'receita', categoria, total: Math.round(base * fator * 100) / 100 }));
-    catsDes.forEach(([categoria, base]) => linhasHist.push({ mes, tipo:'despesa', categoria, total: Math.round(base * fator * 100) / 100 }));
+    catsRec.forEach(categoria => historicoLinhas.push({ mes, tipo:'receita', categoria, total:1 }));
+    catsDes.forEach(categoria => historicoLinhas.push({ mes, tipo:'despesa', categoria, total:1 }));
   }
   return {
-    lancamentos: lanc,
-    membros: ['Membro Exemplo A', 'Membro Exemplo B', 'Membro Exemplo C', 'Membro Exemplo D'],
-    recibos: [{ id:1, data:'08/01/2027', beneficiario:'Prestador Exemplo', enderecoDocumento:'Documento de exemplo', detalhe:'Serviço de exemplo', itens:[{descricao:'Serviço (exemplo)', quantidade:1, precoUnitario:300, valor:300}], desconto:0, total:300, usuario:'Demonstração' }],
+    lancamentos,
+    membros: ['Membro de exemplo'],
+    recibos: [{ id:1, data:dataExemplo, beneficiario:'Prestador de exemplo', enderecoDocumento:'Documento de exemplo',
+      detalhe:'Serviço de exemplo', itens:[{descricao:'Serviço de exemplo', quantidade:1, precoUnitario:1, valor:1}],
+      desconto:0, total:1, usuario:'Visitante' }],
     compromissos: [
-      { id:1, nome:'Energia elétrica (exemplo)', categoria:'Causas Locais', tipo:'Mensal', parcelas:1, valor:320, ativo:true, obs:'Demonstração' },
-      { id:2, nome:'Internet da igreja (exemplo)', categoria:'Causas Locais', tipo:'Mensal', parcelas:1, valor:119.90, ativo:true, obs:'Demonstração' }
+      { id:1, nome:'Compromisso de exemplo', categoria:'Causas Locais', tipo:'Fixa', parcelas:1, valor:1, ativo:true, obs:'Exemplo' },
+      { id:2, nome:'Parcelamento de exemplo', categoria:'Patrimônio', tipo:'Parcelada', parcelas:1, valor:1, ativo:true, obs:'Exemplo' }
     ],
-    logs: [{ data:'01/01/2027 08:00', usuario:'Demonstração', acao:'Demonstração iniciada', detalhes:'Dados fictícios, sem gravar na planilha.' }],
+    logs: [{ data:dataExemplo, usuario:'Visitante', acao:'Acesso de visitante', detalhes:'Somente conhecer o aplicativo.' }],
     documentos: [
-      { id:1, tipo:'extrato', mesRef:'2027-01', dataRef:'2027-01-31', nome:'extrato-janeiro-exemplo.pdf', mime:'application/pdf', driveId:'', url:'', vinculoTipo:'lote', vinculoId:'LOTE-DEMO', origem:'demonstracao', tamanho:1024, criadoEm:'31/01/2027 09:00', usuario:'Demonstração', status:'ativo', descricao:'Extrato de exemplo (demonstração)', categoria:'extratos' },
-      { id:2, tipo:'recibo-criado', mesRef:'2027-01', dataRef:'2027-01-08', nome:'Recibo nº 1 — Prestador Exemplo', mime:'', driveId:'', url:'', vinculoTipo:'recibo', vinculoId:'1', origem:'demonstracao', tamanho:0, criadoEm:'08/01/2027 09:00', usuario:'Demonstração', status:'ativo', descricao:'Recibo criado no aplicativo · Prestador Exemplo · R$ 300.00', categoria:'recibos' }
+      { id:1, tipo:'extrato', mesRef:'2027-01', dataRef:'', nome:'Extrato bancário de exemplo', mime:'application/pdf',
+        driveId:'', url:'', vinculoTipo:'', vinculoId:'', origem:'visitante', tamanho:0, criadoEm:dataExemplo,
+        usuario:'Visitante', status:'ativo', descricao:'Documento de exemplo', categoria:'extratos' },
+      { id:2, tipo:'recibo-criado', mesRef:'2027-01', dataRef:'', nome:'Recibo de exemplo', mime:'',
+        driveId:'', url:'', vinculoTipo:'recibo', vinculoId:'1', origem:'visitante', tamanho:0, criadoEm:dataExemplo,
+        usuario:'Visitante', status:'ativo', descricao:'Recibo de exemplo', categoria:'recibos' },
+      { id:3, tipo:'comprovante', mesRef:'2027-01', dataRef:'', nome:'Comprovante de exemplo', mime:'application/pdf',
+        driveId:'', url:'', vinculoTipo:'', vinculoId:'', origem:'visitante', tamanho:0, criadoEm:dataExemplo,
+        usuario:'Visitante', status:'ativo', descricao:'Documento de exemplo', categoria:'despesas' }
     ],
-    historicoLinhas: linhasHist,
-    proximoId: { receita: 6, despesa: 4, recibo: 2, compromisso: 3, documento: 3 },
-    saldoAberturaLancado: true
+    historicoLinhas
   };
 }
-let demo = demoEstadoInicial();
-const demoSoma = lista => lista.reduce((s, x) => s + (Number(x.valor ?? x.total) || 0), 0);
-function demoPorCategoria(tipo) {
+let visitante = visitanteEstadoInicial();
+const visitanteSoma = lista => lista.reduce((s, x) => s + (Number(x.valor ?? x.total) || 0), 0);
+function visitantePorCategoria(tipo) {
   const mapa = {};
-  demo.lancamentos.filter(x => x.tipo === tipo).forEach(x => { mapa[x.categoria] = (mapa[x.categoria] || 0) + x.valor; });
-  return Object.keys(mapa).sort().map(categoria => ({ categoria, total: Math.round(mapa[categoria] * 100) / 100 }));
+  visitante.lancamentos.filter(x => x.tipo === tipo).forEach(x => { mapa[x.categoria] = (mapa[x.categoria] || 0) + x.valor; });
+  return Object.keys(mapa).sort().map(categoria => ({ categoria, total: mapa[categoria] }));
 }
-function demoGraficos() {
-  const rotulos = ['fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez','jan'];
-  const meses = rotulos.map((rotulo, i) => ({
-    rotulo,
-    receitas: i === 11 ? demoSoma(demo.lancamentos.filter(x => x.tipo === 'receita')) : 12500 + ((i * 137) % 900),
-    despesas: i === 11 ? demoSoma(demo.lancamentos.filter(x => x.tipo === 'despesa')) : 12100 + ((i * 211) % 850)
+function visitanteGraficos() {
+  const rotulos = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  return { meses: rotulos.map(rotulo => ({ rotulo, receitas:1, despesas:1 })),
+    receitasCategoria: visitantePorCategoria('receita'), despesasCategoria: visitantePorCategoria('despesa') };
+}
+function visitanteResumo() {
+  const rec = visitante.lancamentos.filter(x=>x.tipo==='receita');
+  const des = visitante.lancamentos.filter(x=>x.tipo==='despesa');
+  const entradas = visitanteSoma(rec), saidas = visitanteSoma(des);
+  const recCat = Object.fromEntries(visitantePorCategoria('receita').map(x=>[x.categoria,x.total]));
+  const desCat = Object.fromEntries(visitantePorCategoria('despesa').map(x=>[x.categoria,x.total]));
+  const meses = Array.from({length:12}, (_,i) => ({
+    mes:'2027-' + String(i+1).padStart(2,'0'), entradas, saidas,
+    saldoMes:entradas-saidas, saldoAcumulado:(entradas-saidas)*(i+1), recCat, desCat
   }));
-  return { meses, receitasCategoria: demoPorCategoria('receita'), despesasCategoria: demoPorCategoria('despesa') };
+  return { saldoAnterior:0, entradasMes:entradas, saidasMes:saidas, saldoMes:entradas-saidas,
+    saldoAtual:entradas-saidas, receitasTotal:entradas, despesasTotal:saidas,
+    dizimosHoje:0, dizimosSemana:1, dizimosMes:1, meses };
 }
-
-function demoResumo() {
-  const rec = demo.lancamentos.filter(x=>x.tipo==='receita'), des = demo.lancamentos.filter(x=>x.tipo==='despesa');
-  const diz = rec.filter(x=>x.categoria==='Dízimo');
-  const entradasMes = demoSoma(rec), saidasMes = demoSoma(des);
-  return { saldoAnterior: 0, entradasMes, saidasMes, saldoMes: entradasMes-saidasMes, saldoAtual: entradasMes-saidasMes,
-    receitasTotal: entradasMes, despesasTotal: saidasMes,
-    dizimosHoje: 0, dizimosSemana: demoSoma(diz), dizimosMes: demoSoma(diz),
-    meses: [{ mes:'2027-01', entradas:entradasMes, saidas:saidasMes, saldoMes:entradasMes-saidasMes, saldoAcumulado:entradasMes-saidasMes, recCat:Object.fromEntries(demoPorCategoria('receita').map(x=>[x.categoria,x.total])), desCat:Object.fromEntries(demoPorCategoria('despesa').map(x=>[x.categoria,x.total])) }] };
-}
-function demoLog(acao, detalhes) {
-  demo.logs.unshift({ data: new Date().toLocaleString('pt-BR'), usuario: DEMO_NOMES[papel] || 'Demonstração', acao, detalhes: detalhes || '' });
-}
-function demoExigir() { if (papel === 'conselho') throw new Error('Demonstração: o Conselho vê somente relatórios.'); }
-async function apiDemo(acao, extra = {}) {
-  await new Promise(r => setTimeout(r, 120)); // sensação de carregamento, sem rede
-  const rec = demo.lancamentos.filter(x => x.tipo === 'receita');
-  const des = demo.lancamentos.filter(x => x.tipo === 'despesa');
+const ACOES_VISITANTE = new Set(['sair','painel','relatorios','dizimos','lancar-opcoes','lancamentos',
+  'documentos','recibos','membros','compromissos','logs','historico-2026','saldo-abertura-2026']);
+async function apiVisitante(acao, extra = {}) {
+  if (!ACOES_VISITANTE.has(acao) || (acao === 'saldo-abertura-2026' && extra.modo === 'confirmar'))
+    throw new Error('Visitante: somente conhecer o aplicativo. Nenhum dado é gravado.');
+  await new Promise(r => setTimeout(r, 60));
+  const rec = visitante.lancamentos.filter(x => x.tipo === 'receita');
+  const des = visitante.lancamentos.filter(x => x.tipo === 'despesa');
   switch (acao) {
-    case 'login': return { token: 'demo', papel, nome: DEMO_NOMES[papel], salvo: false };
-    case 'sair': return { saiu: true };
-    case 'painel': demoExigir(); return {
-      nome: DEMO_NOMES[papel], receitasTotal: demoSoma(rec), despesasTotal: demoSoma(des),
-      saldo: demoSoma(rec) - demoSoma(des), receitasMes: demoSoma(rec), despesasMes: demoSoma(des),
-      ultimos: demo.lancamentos.slice().sort((a, b) => b.dataISO.localeCompare(a.dataISO)).slice(0, 8),
-      escritaAtivada: true, ambiente: 'demonstração', graficos: demoGraficos(), resumo: demoResumo() };
-    case 'relatorios': return { receitas: demoPorCategoria('receita'), despesas: demoPorCategoria('despesa'), despesasDetalhadas: des.slice().sort((a,b)=>a.dataISO.localeCompare(b.dataISO)).map(x=>({data:x.data,dataISO:x.dataISO,descricao:x.descricao,categoria:x.categoria,valor:x.valor})), graficos: demoGraficos(), resumo: demoResumo() };
-    case 'sincronizar-ano': demoExigir(); return { sincronizado: true, meses: 1, lancamentos: demo.lancamentos.length, duracaoMs: 120, atualizadoEm: new Date().toISOString(), resumo: demoResumo() };
-    case 'dizimos': demoExigir(); return rec.filter(x => x.categoria === 'Dízimo')
-      .sort((a, b) => b.dataISO.localeCompare(a.dataISO)).map(x => ({ data: x.data, descricao: x.descricao, valor: x.valor }));
-    case 'lancar-opcoes': demoExigir(); return { categorias: CATEGORIAS, membros: demo.membros.slice(), escritaAtivada: true };
-    case 'lancar': {
-      demoExigir();
-      const l = extra.lancamento || {};
-      const item = { tipo: l.tipo, id: demo.proximoId[l.tipo]++, data: isoParaBR(l.data), dataISO: l.data,
-        descricao: l.descricao, categoria: l.categoria, valor: Number(l.valor) || 0,
-        comprovante: l.comprovante || '', compromissoId: l.compromissoId || '', usuario: DEMO_NOMES[papel] };
-      demo.lancamentos.push(item); demoLog('Lançamento ' + l.tipo + ' (demonstração)', item.descricao);
-      return { id: item.id, tipo: item.tipo };
-    }
-    case 'lancar-lote': {
-      demoExigir();
-      const resultados = (extra.lancamentos || []).map((l, indice) => {
-        const item = { tipo: l.tipo, id: demo.proximoId[l.tipo]++, data: isoParaBR(l.data), dataISO: l.data,
-          descricao: l.descricao, categoria: l.categoria, valor: Number(l.valor) || 0, usuario: DEMO_NOMES[papel] };
-        demo.lancamentos.push(item);
-        return { indice, ok: true, id: item.id, tipo: item.tipo };
-      });
-      demoLog('Lançamentos em lote (demonstração)', resultados.length + ' linha(s)');
-      return { gravados: resultados.length, resultados };
-    }
+    case 'sair': return { saiu:true };
+    case 'painel': return { nome:'Visitante', receitas:visitantePorCategoria('receita'),
+      despesas:visitantePorCategoria('despesa'), receitasTotal:visitanteSoma(rec), despesasTotal:visitanteSoma(des),
+      saldo:visitanteSoma(rec)-visitanteSoma(des), receitasMes:visitanteSoma(rec), despesasMes:visitanteSoma(des),
+      ultimos:[], escritaAtivada:false, ambiente:'visitante', graficos:visitanteGraficos(), resumo:visitanteResumo() };
+    case 'relatorios': return { receitas:visitantePorCategoria('receita'), despesas:visitantePorCategoria('despesa'),
+      despesasDetalhadas:des.map(x=>({data:x.data,dataISO:x.dataISO,descricao:x.descricao,categoria:x.categoria,valor:x.valor})),
+      graficos:visitanteGraficos(), resumo:visitanteResumo() };
+    case 'dizimos': return rec.filter(x=>x.categoria==='Dízimo')
+      .map(x=>({data:x.data, descricao:x.descricao, valor:x.valor}));
+    case 'lancar-opcoes': return { categorias:CATEGORIAS, membros:visitante.membros.slice(), escritaAtivada:false };
     case 'lancamentos': {
-      demoExigir();
-      let itens = demo.lancamentos.slice().sort((a, b) => b.dataISO.localeCompare(a.dataISO));
-      if (extra.tipo) itens = itens.filter(x => x.tipo === extra.tipo);
-      if (extra.mes) itens = itens.filter(x => String(x.dataISO||'').startsWith(extra.mes));
-      if (extra.busca) { const b = semAcento(extra.busca); itens = itens.filter(x => semAcento([x.descricao, x.categoria].join(' ')).includes(b)); }
-      return { itens: JSON.parse(JSON.stringify(itens)) };
-    }
-    case 'lancamento-editar': {
-      demoExigir(); const l = extra.lancamento || {};
-      const item = demo.lancamentos.find(x => x.tipo === l.tipo && String(x.id) === String(l.id));
-      if (!item) throw new Error('Demonstração: lançamento não encontrado.');
-      Object.assign(item, { data: isoParaBR(l.data), dataISO: l.data, categoria: l.categoria,
-        descricao: l.descricao, valor: Number(l.valor) || 0, comprovante: l.comprovante || '' });
-      demoLog('Edição (demonstração)', item.descricao); return { ok: true };
-    }
-    case 'lancamento-excluir':
-      demoExigir();
-      demo.lancamentos = demo.lancamentos.filter(x => !(x.tipo === extra.tipo && String(x.id) === String(extra.id)));
-      demoLog('Exclusão (demonstração)', extra.tipo + ' #' + extra.id); return { ok: true };
-    case 'comprovante-upload': {
-      demoExigir();
-      const doc = { id: demo.proximoId.documento++, tipo: extra.tipoDocumento || 'comprovante',
-        mesRef: extra.mesRef || String(extra.dataRef || '').slice(0,7) || '2027-01', dataRef: extra.dataRef || '',
-        nome: extra.nome || 'comprovante-exemplo.pdf', mime: extra.mime || 'application/pdf', driveId:'', url:'',
-        vinculoTipo: extra.tipo || '', vinculoId: extra.id != null ? String(extra.id) : '', origem:'demonstracao',
-        tamanho: 1024, criadoEm: new Date().toLocaleString('pt-BR'), usuario:'Demonstração', status:'ativo',
-        descricao: extra.descricao || 'Comprovante de exemplo (demonstração)' };
-      demo.documentos.unshift(doc); demoLog('Documento arquivado (demonstração)', doc.nome);
-      return { url: 'https://example.invalid/comprovante-demonstracao', documento: doc };
+      let itens = visitante.lancamentos.slice().sort((a,b)=>b.dataISO.localeCompare(a.dataISO));
+      if (extra.tipo) itens = itens.filter(x=>x.tipo===extra.tipo);
+      if (extra.mes) itens = itens.filter(x=>String(x.dataISO||'').startsWith(extra.mes));
+      if (extra.de) itens = itens.filter(x=>String(x.dataISO||'').slice(0,7)>=extra.de);
+      if (extra.ate) itens = itens.filter(x=>String(x.dataISO||'').slice(0,7)<=extra.ate);
+      if (extra.busca) { const b=semAcento(extra.busca);
+        itens = itens.filter(x=>semAcento([x.descricao,x.categoria].join(' ')).includes(b)); }
+      return { itens:JSON.parse(JSON.stringify(itens)), total:itens.length, deslocamento:0, temMais:false };
     }
     case 'documentos': {
-      demoExigir();
-      const itens = filtrarDocumentos(demo.documentos, extra);
-      const mesesMapa = {};
-      demo.documentos.forEach(d => { mesesMapa[d.mesRef] = (mesesMapa[d.mesRef]||0)+1; });
-      return { itens: JSON.parse(JSON.stringify(itens)), total: itens.length, deslocamento: 0, temMais: false,
-        meses: Object.keys(mesesMapa).sort().reverse().map(mes => ({ mes, qtd: mesesMapa[mes] })),
-        categorias: CATEGORIAS_DOCUMENTO.map(c => ({ categoria: c.id,
-          qtd: demo.documentos.filter(d => categoriaDocumento(d) === c.id).length })) };
+      const itens = filtrarDocumentos(visitante.documentos, extra);
+      return { itens:JSON.parse(JSON.stringify(itens)), total:itens.length, deslocamento:0, temMais:false,
+        meses:[{mes:'2027-01', qtd:visitante.documentos.length}],
+        categorias:CATEGORIAS_DOCUMENTO.map(c=>({categoria:c.id,
+          qtd:visitante.documentos.filter(d=>categoriaDocumento(d)===c.id).length})) };
     }
-    case 'documento-baixar': {
-      demoExigir();
-      const doc = demo.documentos.find(d => String(d.id) === String(extra.id));
-      if (!doc) throw new Error('Demonstração: documento não encontrado.');
-      if (doc.tipo === 'recibo-criado') return { documento: doc, recibo: demo.recibos.find(r => String(r.id) === String(doc.vinculoId)) };
-      return { documento: doc, nome: doc.nome, mime: doc.mime || 'application/pdf',
-        base64: btoa('Documento de demonstracao - dados ficticios.') };
-    }
-    case 'documento-upload': {
-      demoExigir();
-      const doc = { id: demo.proximoId.documento++, tipo: extra.tipoDocumento, mesRef: extra.mesRef || '2027-01',
-        dataRef: extra.dataRef || '', nome: extra.nome || 'documento-exemplo.pdf', mime: extra.mime || 'application/pdf',
-        driveId:'', url:'', vinculoTipo:'', vinculoId:'', origem:'demonstracao', tamanho:1024,
-        criadoEm: new Date().toLocaleString('pt-BR'), usuario:'Demonstração', status:'ativo',
-        descricao: extra.descricao || 'Documento de exemplo (demonstração)' };
-      demo.documentos.unshift(doc); demoLog('Documento arquivado (demonstração)', doc.nome);
-      return { documento: doc };
-    }
-    case 'extrato-hashes': demoExigir(); return { hashes: [], total: 0 };
-    case 'recibos': demoExigir(); return { itens: JSON.parse(JSON.stringify(demo.recibos)) };
-    case 'recibo-salvar': {
-      demoExigir(); const r = extra.recibo || {};
-      const total = Math.max(0, (r.itens || []).reduce((s, i) => s + (i.quantidade!=null&&i.precoUnitario!=null ? Number(i.quantidade)*Number(i.precoUnitario) : (Number(i.valor)||0)), 0) - (Number(r.desconto) || 0));
-      if (r.id != null) {
-        const atual = demo.recibos.find(x => String(x.id) === String(r.id));
-        if (atual) Object.assign(atual, { data: isoParaBR(r.data), beneficiario: r.beneficiario, enderecoDocumento: r.enderecoDocumento||'', detalhe: r.detalhe, itens: r.itens, desconto: r.desconto, total });
-        demoLog('Recibo editado (demonstração)', r.beneficiario); return { id: r.id };
-      }
-      const novo = { id: demo.proximoId.recibo++, data: isoParaBR(r.data), beneficiario: r.beneficiario,
-        enderecoDocumento: r.enderecoDocumento||'', detalhe: r.detalhe, itens: r.itens, desconto: r.desconto, total, usuario: DEMO_NOMES[papel] };
-      demo.recibos.unshift(novo);
-      demo.documentos.unshift({ id: demo.proximoId.documento++, tipo:'recibo-criado',
-        mesRef: String(r.data||'').slice(0,7), dataRef: r.data || '', nome:'Recibo nº '+novo.id+' — '+r.beneficiario,
-        mime:'', driveId:'', url:'', vinculoTipo:'recibo', vinculoId:String(novo.id), origem:'demonstracao',
-        tamanho:0, criadoEm:new Date().toLocaleString('pt-BR'), usuario:'Demonstração', status:'ativo',
-        descricao:'Recibo criado no aplicativo · '+r.beneficiario });
-      demoLog('Recibo criado (demonstração)', r.beneficiario); return { id: novo.id };
-    }
-    case 'recibo-excluir':
-      demoExigir(); demo.recibos = demo.recibos.filter(x => String(x.id) !== String(extra.id));
-      demo.documentos = demo.documentos.filter(d => !(d.tipo==='recibo-criado' && String(d.vinculoId)===String(extra.id)));
-      return { ok: true };
-    case 'membros': demoExigir(); return { membros: demo.membros.slice() };
-    case 'membro-salvar':
-      demoExigir();
-      if (!demo.membros.includes(extra.nome)) demo.membros.push(extra.nome);
-      demo.membros.sort(); demoLog('Membro cadastrado (demonstração)', extra.nome); return { ok: true };
-    case 'compromissos': demoExigir(); return { itens: JSON.parse(JSON.stringify(demo.compromissos)) };
-    case 'compromisso-salvar': {
-      demoExigir(); const c = extra.compromisso || {};
-      if (c.id != null) {
-        const atual = demo.compromissos.find(x => String(x.id) === String(c.id));
-        if (atual) Object.assign(atual, c);
-        return { id: c.id };
-      }
-      const novo = { id: demo.proximoId.compromisso++, ...c };
-      demo.compromissos.push(novo); demoLog('Compromisso criado (demonstração)', c.nome); return { id: novo.id };
-    }
-    case 'compromisso-excluir':
-      demoExigir(); demo.compromissos = demo.compromissos.filter(x => String(x.id) !== String(extra.id)); return { ok: true };
-    case 'logs': demoExigir(); return { itens: JSON.parse(JSON.stringify(demo.logs)) };
-    case 'extrato-importar': {
-      demoExigir();
-      const itens = (extra.lote && extra.lote.itens) || [];
-      itens.forEach(l => demo.lancamentos.push({ tipo: l.tipo, id: demo.proximoId[l.tipo]++,
-        data: isoParaBR(l.data), dataISO: l.data, descricao: l.descricao, categoria: l.categoria,
-        valor: Number(l.valor) || 0, usuario: DEMO_NOMES[papel], idLote: extra.lote.idLote }));
-      let documento = null;
-      if (extra.lote.arquivo) {
-        documento = { id: demo.proximoId.documento++, tipo:'extrato',
-          mesRef: extra.lote.mesRef || mesRefPredominante(itens) || '2027-01', dataRef:'',
-          nome: extra.lote.arquivo.nome || 'extrato-exemplo.pdf', mime: extra.lote.arquivo.mime || 'application/pdf',
-          driveId:'', url:'', vinculoTipo:'lote', vinculoId: extra.lote.idLote, origem:'demonstracao',
-          tamanho:1024, criadoEm:new Date().toLocaleString('pt-BR'), usuario:'Demonstração', status:'ativo',
-          descricao:'Extrato importado (demonstração) · lote '+extra.lote.idLote };
-        demo.documentos.unshift(documento);
-      }
-      demoLog('Importação de extrato (demonstração)', itens.length + ' linha(s)');
-      return { idLote: extra.lote.idLote, inseridos: itens.length, ignorados: 0, documento };
-    }
+    case 'recibos': return { itens:JSON.parse(JSON.stringify(visitante.recibos)) };
+    case 'membros': return { membros:visitante.membros.slice() };
+    case 'compromissos': return { itens:JSON.parse(JSON.stringify(visitante.compromissos)) };
+    case 'logs': return { itens:JSON.parse(JSON.stringify(visitante.logs)) };
     case 'historico-2026': {
-      const linhas = demo.historicoLinhas;
-      const entradas = demoSoma(linhas.filter(x => x.tipo === 'receita'));
-      const saidas = demoSoma(linhas.filter(x => x.tipo === 'despesa'));
-      const porCat = tipo => {
-        const mapa = {};
-        linhas.filter(x => x.tipo === tipo).forEach(x => { mapa[x.categoria] = (mapa[x.categoria] || 0) + x.total; });
-        return Object.keys(mapa).sort().map(categoria => ({ categoria, total: Math.round(mapa[categoria] * 100) / 100 }));
-      };
-      return { arquivado: true, aviso: 'DEMONSTRAÇÃO: Histórico 2026 com valores fictícios, só para conhecer a tela.',
-        totais: { entradas, saidas, saldo: entradas - saidas },
-        porCategoria: { entradas: porCat('receita'), saidas: porCat('despesa') },
-        linhas: JSON.parse(JSON.stringify(linhas)) };
+      const linhas = visitante.historicoLinhas;
+      const entradas = visitanteSoma(linhas.filter(x=>x.tipo==='receita'));
+      const saidas = visitanteSoma(linhas.filter(x=>x.tipo==='despesa'));
+      const porCat = tipo => { const mapa={};
+        linhas.filter(x=>x.tipo===tipo).forEach(x=>{ mapa[x.categoria]=(mapa[x.categoria]||0)+x.total; });
+        return Object.keys(mapa).sort().map(categoria=>({categoria,total:mapa[categoria]})); };
+      return { arquivado:true, aviso:'Visitante: números e dados bloqueados.',
+        totais:{entradas,saidas,saldo:entradas-saidas},
+        porCategoria:{entradas:porCat('receita'),saidas:porCat('despesa')},
+        linhas:JSON.parse(JSON.stringify(linhas)) };
     }
-    case 'saldo-abertura-2026': {
-      if (papel !== 'pastor') throw new Error('Demonstração: abertura só para o pastor.');
-      if (extra.modo === 'confirmar') {
-        if (demo.saldoAberturaLancado) throw new Error('Demonstração: o Saldo 2026 já aparece lançado (duplicidade evitada).');
-        demo.saldoAberturaLancado = true;
-        return { id: 1, data: '01/01/2027', valor: Number(extra.valor) || 583.15 };
-      }
-      return { valorSugerido: 583.15, data: '01/01/2027', categoria: 'Outras Receitas', descricao: 'Saldo 2026',
-        fonteHistorico: 'arquivado', escritaAtivada: true, ambiente: 'demonstração',
-        aviso: 'DEMONSTRAÇÃO: prévia fictícia da abertura de 2027.',
-        existente: demo.saldoAberturaLancado ? { id: 1, data: '01/01/2027', valor: 583.15 } : null };
-    }
-    default: throw new Error('Demonstração: ação não simulada (' + acao + ').');
+    case 'saldo-abertura-2026':
+      return { valorSugerido:0, data:'••/••/••••', categoria:'Outras Receitas', descricao:'Saldo do ano anterior',
+        fonteHistorico:'visitante', escritaAtivada:false, ambiente:'visitante',
+        aviso:'Visitante: números e dados bloqueados.', existente:null };
+    default: throw new Error('Visitante: somente conhecer o aplicativo. Nenhum dado é gravado.');
   }
 }
-async function entrarDemonstracao(papelDemo) {
-  modoDemo = true; demo = demoEstadoInicial();
-  papel = papelDemo || 'pastor'; nomeUsuario = DEMO_NOMES[papel]; token = 'demo';
-  valoresVisiveis = true;
-  $('demo-banner').hidden = false;
+const mascararNumerosTexto = texto => String(texto).replace(/\d+(?:[.,/-]\d+)*/g, '••••');
+function mascararNumerosVisitante() {
+  if (!modoVisitante || typeof document === 'undefined') return;
+  const raizes = [$('visitante-banner'), document.querySelector('main')].filter(Boolean);
+  raizes.forEach(raiz => {
+    const textos = [];
+    const walker = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const no = walker.currentNode;
+      const pai = no.parentElement;
+      if (pai && !['SCRIPT','STYLE'].includes(pai.tagName) && /\d/.test(no.nodeValue)) textos.push(no);
+    }
+    textos.forEach(no => { no.nodeValue = mascararNumerosTexto(no.nodeValue); });
+    raiz.querySelectorAll('input,textarea,select,button,[placeholder],[title],[aria-label]').forEach(el => {
+      ['placeholder','title','aria-label'].forEach(attr => {
+        if (el.hasAttribute && el.hasAttribute(attr)) el.setAttribute(attr, mascararNumerosTexto(el.getAttribute(attr)));
+      });
+      if (el.tagName === 'OPTION') el.textContent = mascararNumerosTexto(el.textContent);
+      if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+        if (['number','date','month','datetime-local','time','file'].includes(el.type)) el.value = '';
+        else if (/\d/.test(el.value || '')) el.value = mascararNumerosTexto(el.value);
+        if (el.type === 'number') el.placeholder = '••••';
+      }
+    });
+  });
+}
+function aplicarRestricoesVisitante() {
+  if (!modoVisitante || typeof document === 'undefined') return;
+  valoresVisiveis = false;
+  document.body.classList.add('visitante');
+  const bloqueados = [
+    '[data-olho]','#lancar input','#lancar select','#lan-adicionar','#lan-salvar-todas','.lan-salvar-uma','.lan-remover',
+    '#receita-form input','#receita-form select','#receita-form button',
+    '#despesa-form input','#despesa-form select','#despesa-form button',
+    '#importar input','#importar select','#imp-confirmar','#imp-todos','#imp-nenhum',
+    '[data-hist-excluir]','[data-lanc-anexar]','[data-lanc-excluir]',
+    '#lanc-editor input','#lanc-editor select','#lanc-editor button','#lanc-pdf',
+    '#recibo-editor input','#recibo-editor select','#recibo-editor textarea','#recibo-editor button',
+    '#recibo-imprimir','[data-rec-excluir]','#membro-form input','#membro-form button',
+    '#comp-imprimir','#comp-editor input','#comp-editor select','#comp-editor textarea','#comp-editor button',
+    '[data-comp-excluir]','#rel-pdf','#sincronizar-ano','#sincronizar-ano-rel',
+    '#doc-imprimir','#doc-baixar-zip','[data-doc-abrir]','[data-doc-imprimir-um]','[data-doc-baixar-um]',
+    '.documentos-enviar input','.documentos-enviar select','.documentos-enviar button',
+    '#saldo-form input','#saldo-form button','[data-atualizar-app]'
+  ];
+  document.querySelectorAll(bloqueados.join(',')).forEach(el => { el.disabled = true; });
+  ['ed-cancelar','rec-cancelar','comp-cancelar','recibo-fechar'].forEach(id => { if ($(id)) $(id).disabled = false; });
+  document.querySelectorAll('[data-olho]').forEach(el => {
+    el.hidden = true; el.setAttribute('aria-label','Números bloqueados'); el.title = 'Números bloqueados';
+  });
+  if ($('mais-saldo-abertura')) $('mais-saldo-abertura').hidden = false;
+  if ($('lancar-aviso')) { $('lancar-aviso').hidden = false;
+    const avisoVisitante = 'Visitante: somente conhecer o aplicativo. Nenhum dado é gravado.';
+    if ($('lancar-aviso').textContent !== avisoVisitante) $('lancar-aviso').textContent = avisoVisitante; }
+  mascararNumerosVisitante();
+}
+let observadorVisitante = null;
+function observarVisitante() {
+  if (observadorVisitante || typeof MutationObserver === 'undefined') return;
+  observadorVisitante = new MutationObserver(() => aplicarRestricoesVisitante());
+  observadorVisitante.observe(document.body, { childList:true, subtree:true, characterData:true });
+}
+async function entrarVisitante() {
+  modoVisitante = true; visitante = visitanteEstadoInicial();
+  papel = 'visitante'; nomeUsuario = 'Visitante'; token = 'visitante';
+  valoresVisiveis = false;
+  $('visitante-banner').hidden = false;
   $('login-erro').textContent = '';
   dadosHistorico = null;
+  observarVisitante();
   await carregar();
+  aplicarRestricoesVisitante();
 }
 
 async function api(acao, extra = {}) {
-  if (modoDemo) return apiDemo(acao, extra);
+  if (modoVisitante) return apiVisitante(acao, extra);
   if (!backend()) throw new Error('Configure a URL do backend na instalação.');
   let r;
   try {
@@ -1339,7 +1279,7 @@ function mostrar(tela) {
     filtroTipoLancamentos = ''; $('lanc-tipo').value = ''; $('lanc-titulo').textContent = 'Lançamentos';
   }
   if (ehConselho() && !TELAS_CONSELHO.includes(tela)) tela = 'relatorios';
-  if (tela === 'saldo-abertura' && papel !== 'pastor') tela = 'mais'; // abertura: só pastor
+  if (tela === 'saldo-abertura' && papel !== 'pastor' && !modoVisitante) tela = 'mais'; // abertura: pastor; visitante só conhece
   TELAS.forEach(t => { $(t).hidden = t !== tela; });
   document.querySelectorAll('.barra [data-tela]').forEach(b => {
     const ativa = b.dataset.tela === tela || (b.dataset.tela === 'painel' && ['lancar','lancamentos','membros','compromissos','importar','logs','historico','saldo-abertura','mais','dizimos'].includes(tela));
@@ -1359,6 +1299,7 @@ function mostrar(tela) {
     if (tela === 'logs') carregarLogs().catch(() => {});
     if (tela === 'saldo-abertura') carregarSaldoAbertura().catch(() => {});
   }
+  aplicarRestricoesVisitante();
 }
 /* Confirmação própria (modal), no lugar do confirm() do navegador. */
 let resolverModal = null;
@@ -1568,8 +1509,8 @@ if ($('importar-voltar')) $('importar-voltar').onclick = () => mostrar(origemImp
 function renderizar() {
   document.querySelectorAll('[data-olho]').forEach(b => {
     b.setAttribute('aria-pressed', String(valoresVisiveis));
-    b.setAttribute('aria-label', valoresVisiveis ? 'Ocultar valores' : 'Mostrar valores');
-    b.title = valoresVisiveis ? 'Ocultar valores' : 'Mostrar valores';
+    b.setAttribute('aria-label', modoVisitante ? 'Números bloqueados' : (valoresVisiveis ? 'Ocultar valores' : 'Mostrar valores'));
+    b.title = modoVisitante ? 'Números bloqueados' : (valoresVisiveis ? 'Ocultar valores' : 'Mostrar valores');
     b.querySelector('span').innerHTML = valoresVisiveis ? olhoAberto : olhoFechado;
   });
   const p = dadosPainel;
@@ -1666,9 +1607,10 @@ function renderizar() {
   }
   renderizarLancamentos(); renderizarRecibos(); renderizarCompromissos();
   renderizarHistorico(); renderizarSaldoAbertura();
+  aplicarRestricoesVisitante();
 }
 // Somente o clique/toque no olho alterna mostrar/ocultar os valores.
-document.querySelectorAll('[data-olho]').forEach(b => b.onclick = () => { valoresVisiveis = !valoresVisiveis; renderizar(); });
+document.querySelectorAll('[data-olho]').forEach(b => b.onclick = () => { if (modoVisitante) return; valoresVisiveis = !valoresVisiveis; renderizar(); });
 document.querySelectorAll('.barra [data-tela]').forEach(b => b.onclick = () => mostrar(b.dataset.tela));
 document.querySelectorAll('[data-atalho]').forEach(b => b.onclick = () => mostrar(b.dataset.atalho));
 document.querySelectorAll('[data-abrir-historico]').forEach(b => b.onclick = () => {
@@ -1732,6 +1674,7 @@ function aplicarDeltaLocal(tipo, dataISO, categoria, valorDelta) {
   renderizar();
 }
 async function sincronizarAnoTodo() {
+  if (modoVisitante) { mostrarToast('Visitante: somente conhecer o aplicativo.'); return; }
   const botoes = [$('sincronizar-ano'), $('sincronizar-ano-rel')].filter(Boolean);
   const caixa = $('sincronizar-progresso'), barra = $('sincronizar-barra'), status = $('sincronizar-status');
   botoes.forEach(b => { b.disabled = true; b.textContent = 'Sincronizando…'; });
@@ -1773,7 +1716,7 @@ async function atualizarPainelRelatorios(forcar) {
 if ($('sincronizar-ano')) $('sincronizar-ano').onclick = sincronizarAnoTodo;
 if ($('sincronizar-ano-rel')) $('sincronizar-ano-rel').onclick = sincronizarAnoTodo;
 async function carregar() {
-  valoresVisiveis = true; // visível ao abrir/entrar, mesmo com sessão salva
+  valoresVisiveis = !modoVisitante; // usuário real vê; visitante nunca vê números
   if (ehConselho()) {
     // Conselho: nem pede painel/dízimos/etc. Só relatórios.
     dadosRelatorios = await api('relatorios');
@@ -1791,12 +1734,12 @@ async function carregar() {
   dadosPainel = p; nomeUsuario = p.nome || nomeUsuario;
   $('login').hidden = true;
   $('quem').textContent = p.nome;
-  $('mais-quem').textContent = p.nome + ' · pode lançar (escrita ' + (p.escritaAtivada ? 'ativada' : 'desativada nesta fase') + ')';
+  $('mais-quem').textContent = modoVisitante ? 'Visitante · somente conhecer o aplicativo' : p.nome + ' · pode lançar (escrita ' + (p.escritaAtivada ? 'ativada' : 'desativada nesta fase') + ')';
   $('mais-atalhos').hidden = false; $('mais-conselho').hidden = true;
-  $('mais-saldo-abertura').hidden = papel !== 'pastor'; // abertura: só pastor
+  $('mais-saldo-abertura').hidden = papel !== 'pastor' && !modoVisitante; // pastor usa; visitante só conhece
   ['nav-painel','nav-receitas','nav-despesas','nav-recibos'].forEach(id => { $(id).hidden = false; }); $('nav-relatorios').hidden = false; if ($('sair-relatorios')) $('sair-relatorios').hidden = true;
   document.querySelector('.barra').classList.remove('barra-conselho');
-  $('lancar-aviso').hidden = !!p.escritaAtivada;
+  $('lancar-aviso').hidden = !modoVisitante && !!p.escritaAtivada;
   renderizar(); mostrar('painel');
   dadosRelatorios = { receitas: p.receitas, despesas: p.despesas, graficos: p.graficos, resumo: p.resumo, cache: p.cache };
   cacheCalculosEm = Date.now(); renderizar();
@@ -1818,12 +1761,11 @@ $('login-form').onsubmit = async ev => {
     $('senha').value = ''; await carregar();
   } catch (e) { $('login-erro').textContent = e.message; }
 };
-document.querySelectorAll('[data-demo-papel]').forEach(b => b.onclick = () => entrarDemonstracao(b.dataset.demoPapel).catch(e => { $('login-erro').textContent = e.message; }));
-$('ver-demonstracao').onclick = () => entrarDemonstracao('pastor').catch(e => { $('login-erro').textContent = e.message; });
+$('entrar-visitante').onclick = () => entrarVisitante().catch(e => { $('login-erro').textContent = e.message; });
 if ($('sair-relatorios')) $('sair-relatorios').onclick = () => $('sair').click();
 $('sair').onclick = async () => {
   try { await api('sair'); } catch (e) {} // revoga o acesso salvo no servidor
-  apagarAcessoSalvo(); token = ''; papel = ''; location.reload();
+  if (!modoVisitante) apagarAcessoSalvo(); token = ''; papel = ''; location.reload();
 };
 
 /* ---------------- Comprovante (foto/PDF -> base64) ---------------- */
@@ -1903,7 +1845,7 @@ function lerLinha(linha) {
 function atualizarTotalLote() {
   const linhas = [...$('lan-linhas').children];
   const total = linhas.reduce((s, l) => s + (Number(l.querySelector('.lan-valor').value) || 0), 0);
-  $('lan-total').textContent = linhas.length + ' linha(s) · Total ' + moedaReal(total) +
+  $('lan-total').textContent = linhas.length + ' linha(s) · Total ' + moeda(total) +
     ' · Salve uma por uma ou todas juntas.';
   $('lan-salvar-todas').textContent = 'Salvar todas (' + linhas.length + ')';
 }
@@ -1951,7 +1893,7 @@ async function gravarRecentes(itens) {
     const ok = itens.filter(x => x.estado === 'gravado').length;
     if (ok) mostrarToast('✓ ' + ok + ' lançamento(s) gravado(s) de verdade.');
     $('lan-resultado').textContent = ok
-      ? '✓ Gravado: ' + itens.filter(x => x.estado === 'gravado').map(x => x.descricao + ' ' + moedaReal(x.valor)).join(' · ')
+      ? '✓ Gravado: ' + itens.filter(x => x.estado === 'gravado').map(x => x.descricao + ' ' + moeda(x.valor)).join(' · ')
       : 'Não gravou: ' + (itens[0].erro || 'erro no servidor.');
     renderizarRecentes();
     // Instantâneo: ajusta só os totais guardados, sem recálculo no servidor.
@@ -2170,7 +2112,7 @@ async function excluirLancamento(x, semConfirmar) {
   if (!x || x.id == null) return;
   if (!semConfirmar) {
     const ok = await confirmarAcao('Excluir lançamento?',
-      (x.tipo === 'despesa' ? 'Despesa' : 'Receita') + ' de ' + (x.data || isoParaBR(x.dataISO)) + ' — ' + x.descricao + ' — ' + moedaReal(Math.abs(Number(x.valor) || 0)) + '.',
+      (x.tipo === 'despesa' ? 'Despesa' : 'Receita') + ' de ' + (x.data || isoParaBR(x.dataISO)) + ' — ' + x.descricao + ' — ' + moeda(Math.abs(Number(x.valor) || 0)) + '.',
       'Excluir', true);
     if (!ok) return;
   }
@@ -2259,7 +2201,7 @@ function preencherCompromissosDespesa() {
   const atual = sel.value;
   const ativos = listaCompromissos.filter(x=>x.ativo!==false && !/^(não|nao)$/i.test(String(x.ativo)));
   sel.innerHTML = '<option value="">Nenhum (Despesa Avulsa / Regular)</option>' + ativos.map(x=>
-    '<option value="'+esc(x.id)+'"'+(String(x.id)===atual?' selected':'')+'>'+esc(x.nome)+' — '+esc(moedaReal(x.valor))+'</option>').join('');
+    '<option value="'+esc(x.id)+'"'+(String(x.id)===atual?' selected':'')+'>'+esc(x.nome)+' — '+esc(moeda(x.valor))+'</option>').join('');
 }
 function inicializarFormulariosAntigos() {
   const hoje = new Date().toISOString().slice(0,10);
@@ -2356,12 +2298,12 @@ function renderizarRecibos() {
 function linhaItemRecibo(item = {}) {
   const div = document.createElement('div');
   div.className = 'rec-item';
-  const qtd = item.quantidade != null ? Number(item.quantidade) : 1;
-  const preco = item.precoUnitario != null ? Number(item.precoUnitario) : (item.valor != null ? Number(item.valor) : '');
+  const qtd = modoVisitante ? '' : (item.quantidade != null ? Number(item.quantidade) : 1);
+  const preco = modoVisitante ? '' : (item.precoUnitario != null ? Number(item.precoUnitario) : (item.valor != null ? Number(item.valor) : ''));
   div.innerHTML = '<label>Descrição <input class="rec-item-desc" maxlength="180" placeholder="Ex.: Serviço, material…" value="' + esc(item.descricao || '') + '"></label>' +
     '<label>Qtd <input class="rec-item-qtd" type="number" inputmode="decimal" min="0" step="0.01" value="' + qtd + '"></label>' +
     '<label>Preço unitário (R$) <input class="rec-item-preco" type="number" inputmode="decimal" min="0" step="0.01" value="' + (preco!==''?Number(preco).toFixed(2):'') + '"></label>' +
-    '<label>Total <input class="rec-item-total" disabled value="R$ 0,00"></label>' +
+    '<label>Total <input class="rec-item-total" disabled value="R$ ••••"></label>' +
     '<button type="button" class="botao-mini perigo-texto rec-item-remover" aria-label="Remover item">Remover</button>';
   div.querySelector('.rec-item-remover').onclick = () => { div.remove(); atualizarTotalRecibo(); };
   div.querySelectorAll('input').forEach(inp => inp.addEventListener('input', atualizarTotalRecibo));
@@ -2386,9 +2328,9 @@ function atualizarTotalRecibo() {
   document.querySelectorAll('#rec-itens .rec-item').forEach(div => {
     const qtd = Number(div.querySelector('.rec-item-qtd').value)||0;
     const preco = Number(div.querySelector('.rec-item-preco').value)||0;
-    div.querySelector('.rec-item-total').value = moedaReal(Math.round(qtd*preco*100)/100);
+    div.querySelector('.rec-item-total').value = modoVisitante ? 'R$ ••••' : moedaReal(Math.round(qtd*preco*100)/100);
   });
-  $('rec-total').value = moedaReal(totalRecibo(itensReciboFormulario(), Number($('rec-desconto').value) || 0));
+  $('rec-total').value = modoVisitante ? 'R$ ••••' : moedaReal(totalRecibo(itensReciboFormulario(), Number($('rec-desconto').value) || 0));
   if ($('rec-previa')) $('rec-previa').innerHTML = folhaReciboHtml(reciboDoFormulario());
 }
 function abrirEditorRecibo(x, semRolar) {
@@ -2398,7 +2340,7 @@ function abrirEditorRecibo(x, semRolar) {
   $('rec-beneficiario').value = x ? (x.beneficiario || '') : '';
   if ($('rec-endereco-documento')) $('rec-endereco-documento').value = x ? (x.enderecoDocumento || '') : '';
   $('rec-detalhe').value = x ? (x.detalhe || '') : '';
-  $('rec-desconto').value = x ? (Number(x.desconto) || 0).toFixed(2) : '0';
+  $('rec-desconto').value = modoVisitante ? '' : (x ? (Number(x.desconto) || 0).toFixed(2) : '0');
   $('rec-itens').innerHTML = '';
   const itens = x && Array.isArray(x.itens) && x.itens.length ? x.itens : [{}];
   itens.forEach(i => $('rec-itens').appendChild(linhaItemRecibo(i)));
@@ -2431,34 +2373,35 @@ $('recibo-form').onsubmit = async ev => {
 };
 async function excluirRecibo(x) {
   if (!x) return;
-  const ok = await confirmarAcao('Excluir recibo?', 'Recibo de ' + x.data + ' para ' + x.beneficiario + ' — ' + moedaReal(x.total != null ? x.total : totalRecibo(x.itens, x.desconto)) + '.', 'Excluir', true);
+  const ok = await confirmarAcao('Excluir recibo?', 'Recibo de ' + x.data + ' para ' + x.beneficiario + ' — ' + moeda(x.total != null ? x.total : totalRecibo(x.itens, x.desconto)) + '.', 'Excluir', true);
   if (!ok) return;
   try { await api('recibo-excluir', { id: x.id }); $('rec-status').textContent = 'Recibo excluído.'; await carregarRecibos(); }
   catch (e) { $('rec-status').textContent = e.message; }
 }
 function folhaReciboHtml(x) {
+  const m = v => modoVisitante ? 'R$ ••••' : moedaReal(v);
   const itensLista = x.itens || [];
   const subtotal = Math.round(itensLista.reduce((soma,i)=>soma+valorItemRecibo(i),0)*100)/100;
   const total = x.total != null ? Number(x.total) : totalRecibo(itensLista, x.desconto);
   const itens = itensLista.map(i => {
     const qtd = i.quantidade != null ? Number(i.quantidade) : 1;
     const preco = i.precoUnitario != null ? Number(i.precoUnitario) : valorItemRecibo(i);
-    return '<tr><td>' + esc(i.descricao) + '</td><td>' + esc(String(qtd).replace('.',',')) + '</td><td>' + moedaReal(preco) + '</td><td>' + moedaReal(valorItemRecibo(i)) + '</td></tr>';
+    return '<tr><td>' + esc(i.descricao) + '</td><td>' + (modoVisitante ? '••••' : esc(String(qtd).replace('.',','))) + '</td><td>' + m(preco) + '</td><td>' + m(valorItemRecibo(i)) + '</td></tr>';
   }).join('');
-  const dataBr = /^\d{4}-\d{2}-\d{2}/.test(String(x.data)) ? isoParaBR(x.data) : x.data;
+  const dataBr = modoVisitante ? '••/••/••••' : (/^\d{4}-\d{2}-\d{2}/.test(String(x.data)) ? isoParaBR(x.data) : x.data);
   return '<div class="folha-recibo">' +
     '<div class="folha-cabecalho"><img src="logo-ipvp-branca.png" alt="Igreja Presbiteriana em Várzea do Poço">' +
-    '<div><strong>Igreja Presbiteriana / IPB Local</strong><small>Igreja Presbiteriana em Várzea do Poço · CNPJ 03.507.028/0001-08' + (x.id ? ' · Recibo nº ' + esc(x.id) : '') + '</small></div></div>' +
+    '<div><strong>Igreja Presbiteriana / IPB Local</strong><small>Igreja Presbiteriana em Várzea do Poço · CNPJ ' + (modoVisitante ? '••••' : '03.507.028/0001-08') + (!modoVisitante && x.id ? ' · Recibo nº ' + esc(x.id) : '') + '</small></div></div>' +
     '<h2>RECIBO</h2>' +
     '<p><strong>Pago à:</strong> ' + esc(x.beneficiario || '—') +
     (x.enderecoDocumento ? '<br><strong>Endereço / Documento:</strong> ' + esc(x.enderecoDocumento) : '') +
     '<br><strong>Data de emissão:</strong> ' + esc(dataBr || '') + '</p>' +
-    '<p>Pagamos a importância de <strong>' + moedaReal(total) + '</strong> (' + esc(valorPorExtenso(total)) + ')' +
+    '<p>Pagamos a importância de <strong>' + m(total) + '</strong> (' + esc(modoVisitante ? 'valor bloqueado' : valorPorExtenso(total)) + ')' +
     (x.detalhe ? ', referente a ' + esc(x.detalhe) : '') + '.</p>' +
     '<table><thead><tr><th>Descrição</th><th>Qtd</th><th>Preço</th><th>Total</th></tr></thead><tbody>' + itens +
-    '<tr><td colspan="3">Subtotal</td><td>' + moedaReal(subtotal) + '</td></tr>' +
-    (Number(x.desconto) ? '<tr><td colspan="3">Desconto</td><td>− ' + moedaReal(x.desconto) + '</td></tr>' : '') +
-    '<tr class="folha-total"><td colspan="3">Total</td><td>' + moedaReal(total) + '</td></tr></tbody></table>' +
+    '<tr><td colspan="3">Subtotal</td><td>' + m(subtotal) + '</td></tr>' +
+    (!modoVisitante && Number(x.desconto) ? '<tr><td colspan="3">Desconto</td><td>− ' + m(x.desconto) + '</td></tr>' : '') +
+    '<tr class="folha-total"><td colspan="3">Total</td><td>' + m(total) + '</td></tr></tbody></table>' +
     '<p class="folha-data">Várzea do Poço-BA, ' + esc(dataBr) + '.</p>' +
     '<div class="folha-assinatura"><span></span><small>Assinatura — Tesouraria IPVP</small></div>' +
     '</div>';
@@ -2529,7 +2472,7 @@ function renderizarCompromissos() {
   const caixa = $('comp-lista'); if (!caixa) return;
   const linhas = listaCompromissos.map((x, i) => {
     const ativo = compromissoAtivo(x);
-    const parc = tipoCompromissoRotulo(x.tipo) === 'Parcelada' ? (x.parcelas || 1) + 'x' : 'Contínua';
+    const parc = modoVisitante ? '••••' : (tipoCompromissoRotulo(x.tipo) === 'Parcelada' ? (x.parcelas || 1) + 'x' : 'Contínua');
     return '<tr><td>'+esc(x.nome)+'</td><td>'+esc(tipoCompromissoRotulo(x.tipo))+'</td><td>'+esc(x.categoria||'')+'</td><td>'+esc(parc)+'</td><td><b>'+moeda(x.valor)+'</b></td>'+
       '<td><span class="selo '+(ativo?'selo-ativo':'selo-inativo')+'">'+(ativo?'Ativo':'Inativo')+'</span></td><td>'+esc(x.obs||'')+'</td>'+
       '<td><button type="button" class="botao-mini" data-comp-editar="'+i+'">Editar</button> <button type="button" class="botao-mini perigo-texto" data-comp-excluir="'+i+'">Excluir</button></td></tr>';
@@ -2542,8 +2485,8 @@ function renderizarCompromissos() {
 }
 function imprimirTabelaCompromissos() {
   const linhas = listaCompromissos.map(x=>{
-    const parc = tipoCompromissoRotulo(x.tipo)==='Parcelada' ? (x.parcelas||1)+'x' : 'Contínua';
-    return '<tr><td>'+esc(x.nome)+'</td><td>'+esc(tipoCompromissoRotulo(x.tipo))+'</td><td>'+esc(x.categoria||'')+'</td><td>'+esc(parc)+'</td><td>'+moedaReal(x.valor)+'</td><td>'+(compromissoAtivo(x)?'Ativo':'Inativo')+'</td><td>'+esc(x.obs||'')+'</td></tr>';
+    const parc = modoVisitante ? '••••' : (tipoCompromissoRotulo(x.tipo)==='Parcelada' ? (x.parcelas||1)+'x' : 'Contínua');
+    return '<tr><td>'+esc(x.nome)+'</td><td>'+esc(tipoCompromissoRotulo(x.tipo))+'</td><td>'+esc(x.categoria||'')+'</td><td>'+esc(parc)+'</td><td>'+moeda(x.valor)+'</td><td>'+(compromissoAtivo(x)?'Ativo':'Inativo')+'</td><td>'+esc(x.obs||'')+'</td></tr>';
   }).join('');
   imprimirFolha('Compromissos e Parcelamentos',
     '<table><thead><tr><th>Nome</th><th>Tipo</th><th>Categoria</th><th>Parc.</th><th>Valor</th><th>Situação</th><th>Observações</th></tr></thead><tbody>'+
@@ -2558,8 +2501,8 @@ function abrirEditorCompromisso(x, semRolar) {
     (x && x.categoria && !todas.includes(x.categoria) ? '<option selected>' + esc(x.categoria) + '</option>' : '');
   $('comp-nome').value = x ? (x.nome || '') : '';
   $('comp-tipo').value = x ? tipoCompromissoRotulo(x.tipo) : 'Fixa';
-  $('comp-parcelas').value = x ? (x.parcelas || 1) : 1;
-  $('comp-valor').value = x ? Number(x.valor || 0).toFixed(2) : '';
+  $('comp-parcelas').value = modoVisitante ? '' : (x ? (x.parcelas || 1) : 1);
+  $('comp-valor').value = modoVisitante ? '' : (x ? Number(x.valor || 0).toFixed(2) : '');
   if ($('comp-situacao')) $('comp-situacao').value = x && !compromissoAtivo(x) ? 'inativo' : 'ativo';
   $('comp-obs').value = x ? (x.obs || '') : '';
   $('comp-resultado').textContent = '';
@@ -2586,7 +2529,7 @@ $('comp-form').onsubmit = async ev => {
 };
 async function excluirCompromisso(x) {
   if (!x) return;
-  const ok = await confirmarAcao('Excluir compromisso?', x.nome + ' — ' + moedaReal(x.valor) + '.', 'Excluir', true);
+  const ok = await confirmarAcao('Excluir compromisso?', x.nome + ' — ' + moeda(x.valor) + '.', 'Excluir', true);
   if (!ok) return;
   try { await api('compromisso-excluir', { id: x.id }); await carregarCompromissos(); $('comp-status').textContent = 'Compromisso excluído.'; }
   catch (e) { $('comp-status').textContent = e.message; }
@@ -2807,6 +2750,7 @@ function folhaRelatorioHtml(titulo, corpoHtml) {
     '<h2>' + esc(titulo) + '</h2>' + corpoHtml + '</div>';
 }
 function imprimirFolha(titulo, corpoHtml) {
+  if (modoVisitante) { mostrarToast('Visitante: somente conhecer o aplicativo.'); return; }
   const folha = folhaRelatorioHtml(titulo, corpoHtml).replace('<div class="folha-cabecalho">','<div class="folha-cabecalho"><img src="logo-ipvp-branca.png" alt="">');
   $('relatorio-impressao').innerHTML = folha;
   document.body.classList.add('imprimindo-relatorio');
@@ -2858,7 +2802,7 @@ async function gerarExtratoTipo(tipo,titulo){
   return { titulo: titulo + ' — ' + f.rotuloFiltro, tipoRelatorio: tipo==='receita'?'receitas':tipo==='despesa'?'despesas':'lancamentos',
    corpo:'<p><strong>Filtro:</strong> ' + esc(f.rotuloFiltro) + ' · ' + itens.length + ' lançamento(s)</p>' +
    '<table><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Valor</th></tr></thead><tbody>'+
-   (itens.map(x=>'<tr><td>'+esc(x.data||isoParaBR(x.dataISO))+'</td><td>'+esc(x.descricao)+'</td><td>'+esc(x.categoria||'')+'</td><td>'+(x.tipo==='despesa'?'− ':'+ ')+moedaReal(x.valor)+'</td></tr>').join('') ||
+   (itens.map(x=>'<tr><td>'+esc(x.data||isoParaBR(x.dataISO))+'</td><td>'+esc(x.descricao)+'</td><td>'+esc(x.categoria||'')+'</td><td>'+(x.tipo==='despesa'?'− ':'+ ')+moeda(x.valor)+'</td></tr>').join('') ||
     '<tr><td colspan="4">Sem lançamentos neste filtro.</td></tr>') +
    '</tbody></table><table><tbody><tr><td>Total de entradas</td><td>'+moedaReal(rec)+'</td></tr><tr><td>Total de saídas</td><td>'+moedaReal(des)+'</td></tr><tr class="folha-total"><td>Saldo</td><td>'+moedaReal(rec-des)+'</td></tr></tbody></table>' };
 }
@@ -2870,7 +2814,7 @@ function gerarExtratoLancamentos() {
   return { titulo:'Extrato — ' + titulo, tipoRelatorio:'lancamentos', corpo:
     '<table><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Valor</th></tr></thead><tbody>' +
     listaLancamentos.map(x => '<tr><td>' + esc(x.data || isoParaBR(x.dataISO)) + '</td><td>' + esc(x.descricao) +
-      '</td><td>' + esc(x.categoria || '') + '</td><td>' + (x.tipo === 'despesa' ? '− ' : '+ ') + moedaReal(x.valor) + '</td></tr>').join('') +
+      '</td><td>' + esc(x.categoria || '') + '</td><td>' + (x.tipo === 'despesa' ? '− ' : '+ ') + moeda(x.valor) + '</td></tr>').join('') +
     '</tbody></table><table><tbody>' +
     '<tr><td>Total de entradas</td><td>' + moedaReal(rec) + '</td></tr>' +
     '<tr><td>Total de saídas</td><td>' + moedaReal(des) + '</td></tr>' +
@@ -2968,7 +2912,7 @@ function preencherSelectMesAno(selMes, selAno, comTodoAno) {
   }
 }
 function tabelaMovimentoHtml(mov, titulo) {
-  const pct = v => String(v).replace('.',',')+'%';
+  const pct = v => modoVisitante ? '••%' : String(v).replace('.',',')+'%';
   const linha = (nome,valor,percentual,classe='')=>'<tr class="'+classe+'"><td>'+esc(nome)+'</td><td class="valor-coluna">'+moeda(valor)+'</td><td>'+(percentual==null?'':pct(percentual))+'</td></tr>';
   return '<h4>'+esc(titulo)+'</h4><table><thead><tr><th>Itens</th><th class="valor-coluna">Valores</th><th>%</th></tr></thead><tbody>'+
     linha('Saldo Anterior',mov.saldoAnterior,null)+
@@ -3070,6 +3014,7 @@ async function gerarPnobXlsxBytes(){
   return { d, bytes: await gerarXlsxPnob(modelo,d) };
 }
 async function baixarPnobXlsx(){
+  if (modoVisitante) { mostrarToast('Visitante: somente conhecer o aplicativo.'); return; }
   const {d,bytes}=await gerarPnobXlsxBytes();
   const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
   const a=document.createElement('a'); a.href=url; a.download='FINANCEIRO-'+d.ano+'-PNOB-IPVP.xlsx';
@@ -3174,6 +3119,7 @@ function base64ParaBytes(base64) {
   return bytes;
 }
 function baixarBytes(bytes, nome, mime) {
+  if (modoVisitante) { mostrarToast('Visitante: somente conhecer o aplicativo.'); return; }
   const url = URL.createObjectURL(new Blob([bytes], { type: mime || 'application/octet-stream' }));
   const a = document.createElement('a'); a.href = url; a.download = nome;
   document.body.appendChild(a); a.click(); a.remove();
@@ -3189,7 +3135,7 @@ async function abrirDocumento(doc) {
     const d = await conteudoDocumento(doc);
     if (d.recibo) { mostrar('recibos'); setTimeout(() => visualizarRecibo(d.recibo), 80); return; }
   }
-  if (doc.url && !modoDemo) { window.open(doc.url, '_blank', 'noopener'); return; }
+  if (doc.url && !modoVisitante) { window.open(doc.url, '_blank', 'noopener'); return; }
   const d = await conteudoDocumento(doc);
   const bytes = base64ParaBytes(d.base64);
   const url = URL.createObjectURL(new Blob([bytes], { type: d.mime || doc.mime || 'application/pdf' }));
@@ -3325,9 +3271,9 @@ async function carregarHistorico() {
   try {
     dadosHistorico = await api('historico-2026');
     preencherCategoriasHistorico();
-    $('hist-status').textContent = dadosHistorico.arquivado
+    $('hist-status').textContent = modoVisitante ? 'Visitante: números e dados bloqueados.' : (dadosHistorico.arquivado
       ? 'Arquivo morto: valores da aba Historico_2026.'
-      : 'Prévia calculada dos lançamentos de 2026 (ainda não arquivado).';
+      : 'Prévia calculada dos lançamentos de 2026 (ainda não arquivado).');
     renderizarHistorico();
   } catch (e) { $('hist-status').textContent = e.message; }
 }
@@ -3392,7 +3338,7 @@ $('hist-voltar').onclick = () => mostrar(origemHistorico || 'mais');
 
 /* ---------------- Saldo 2026 — abertura de 2027 (só pastor) ---------------- */
 async function carregarSaldoAbertura() {
-  if (papel !== 'pastor') return;
+  if (papel !== 'pastor' && !modoVisitante) return;
   $('saldo-status').textContent = 'Carregando prévia…';
   try {
     dadosSaldoAbertura = await api('saldo-abertura-2026', { modo: 'previa' });
@@ -3417,11 +3363,11 @@ function renderizarSaldoAbertura() {
     $('saldo-existente').textContent = 'O Saldo 2026 já foi lançado (ID ' + existente.id + ', ' +
       existente.data + ', ' + moeda(existente.valor) + '). Uma nova confirmação será recusada por duplicidade.';
   }
-  $('saldo-confirmar').disabled = !!existente || enviandoSaldoAbertura;
-  $('saldo-preencher').disabled = !!existente;
+  $('saldo-confirmar').disabled = modoVisitante || !!existente || enviandoSaldoAbertura;
+  $('saldo-preencher').disabled = modoVisitante || !!existente;
 }
 $('saldo-preencher').onclick = () => {
-  if (!dadosSaldoAbertura) return;
+  if (modoVisitante || !dadosSaldoAbertura) return;
   const valor = Number(dadosSaldoAbertura.valorSugerido) || 0;
   if (valor <= 0) {
     $('saldo-resultado').textContent = 'O saldo calculado de 2026 não é positivo: não lance a abertura sem tratar manualmente com a tesouraria.';
@@ -3432,7 +3378,7 @@ $('saldo-preencher').onclick = () => {
 };
 $('saldo-form').onsubmit = async ev => {
   ev.preventDefault();
-  if (papel !== 'pastor' || enviandoSaldoAbertura) return;
+  if (modoVisitante || papel !== 'pastor' || enviandoSaldoAbertura) return;
   const validacao = validarSaldoAbertura({
     valor: $('saldo-valor').value, confirmado: $('saldo-confirmado').checked,
     data: SALDO_ABERTURA_2026.dataISO, categoria: SALDO_ABERTURA_2026.categoria,
@@ -3463,7 +3409,7 @@ $('saldo-form').onsubmit = async ev => {
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20261225-tesouraria2-26';
+const VERSAO_APP = '20261225-tesouraria2-27';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });
