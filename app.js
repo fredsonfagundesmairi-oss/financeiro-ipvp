@@ -2279,14 +2279,91 @@ $('saldo-form').onsubmit = async ev => {
   }
 };
 
+/* ---------------- Atualização do aplicativo (PWA) ----------------
+   FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
+   botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
+   preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
+const VERSAO_APP = '20261224-tesouraria2-14';
+document.querySelectorAll('[data-versao-app]').forEach(el => {
+  el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
+});
+let registroSW = null, ultimaChecagemSW = 0, recarregandoPorAtualizacao = false;
+function aplicarAtualizacaoSW() {
+  // Manda a versão nova assumir; o controllerchange recarrega uma vez.
+  const alvo = registroSW && (registroSW.waiting || registroSW.installing);
+  if (alvo) { alvo.postMessage('SKIP_WAITING'); return true; }
+  return false;
+}
+function checarAtualizacaoSW(forcar) {
+  if (!registroSW) return;
+  const agora = Date.now();
+  if (!forcar && agora - ultimaChecagemSW < 10000) return; // no máx. 1 checagem/10s
+  ultimaChecagemSW = agora;
+  registroSW.update().catch(() => {});
+  if (registroSW.waiting) aplicarAtualizacaoSW(); // já baixada: aplica ao abrir/voltar
+}
+async function atualizarAplicativoLimparCache() {
+  const ok = await confirmarAcao('Atualizar aplicativo',
+    'Baixa a versão mais nova e limpa o cache deste aparelho. Lançamentos e senhas salvas não são apagados.',
+    'Atualizar agora');
+  if (!ok) return;
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister()));
+    }
+    if ('caches' in window) {
+      const chaves = await caches.keys();
+      await Promise.all(chaves.map(k => caches.delete(k)));
+    }
+  } catch (e) { /* mesmo se algo falhar, recarrega buscando do servidor */ }
+  location.replace(location.pathname + '?atualizado=' + Date.now());
+}
+document.querySelectorAll('[data-atualizar-app]').forEach(b => { b.onclick = atualizarAplicativoLimparCache; });
+
 /* ---------------- Início ---------------- */
 renderizar();
 if (token) carregar().catch(() => { apagarAcessoSalvo(); token = ''; papel = ''; $('login').hidden = false; });
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').then(reg => {
-    reg.addEventListener('updatefound', () => { const w = reg.installing; if (!w) return; w.addEventListener('statechange', () => {
-      if (w.state === 'installed' && navigator.serviceWorker.controller) { const a = $('aviso'); a.hidden = false; a.innerHTML = 'Nova versão disponível. <button onclick="location.reload()">Atualizar agora</button>'; }
-    }); });
+  const tinhaControlador = !!navigator.serviceWorker.controller;
+  const abertoEm = Date.now();
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    // Versão nova assumiu. Ao abrir (primeiros 20s) ou com a tela oculta,
+    // recarrega direto; no meio do uso, só avisa — não perde linha digitada.
+    if (!tinhaControlador || recarregandoPorAtualizacao) return;
+    if (Date.now() - abertoEm > 20000 && document.visibilityState === 'visible') {
+      const a = $('aviso'); a.hidden = false;
+      a.innerHTML = '✨ Nova versão disponível. <button type="button" id="aviso-atualizar">Atualizar agora</button>';
+      const b = $('aviso-atualizar'); if (b) b.onclick = () => location.reload();
+      return;
+    }
+    try {
+      const ultimo = Number(sessionStorage.getItem('tesouraria2-recarregou-em') || 0);
+      if (Date.now() - ultimo < 60000) return;
+      sessionStorage.setItem('tesouraria2-recarregou-em', String(Date.now()));
+    } catch (e) {}
+    recarregandoPorAtualizacao = true;
+    location.reload();
+  });
+  // updateViaCache:'none' — o sw.js nunca vem do cache HTTP do navegador.
+  navigator.serviceWorker.register('sw.js?v=' + VERSAO_APP, { updateViaCache: 'none' }).then(reg => {
+    registroSW = reg;
+    checarAtualizacaoSW(true); // força a checagem já na abertura
+    reg.addEventListener('updatefound', () => {
+      const w = reg.installing; if (!w) return;
+      w.addEventListener('statechange', () => {
+        if (w.state === 'installed' && navigator.serviceWorker.controller) {
+          // Baixada durante o uso: avisa e o botão aplica de verdade
+          // (skipWaiting), não só recarrega a versão velha.
+          const a = $('aviso'); a.hidden = false;
+          a.innerHTML = '✨ Nova versão disponível. <button type="button" id="aviso-atualizar">Atualizar agora</button>';
+          const b = $('aviso-atualizar'); if (b) b.onclick = () => { if (!aplicarAtualizacaoSW()) location.reload(); };
+        }
+      });
+    });
   }).catch(() => {});
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checarAtualizacaoSW(false); });
+  window.addEventListener('focus', () => checarAtualizacaoSW(false));
+  window.addEventListener('pageshow', () => checarAtualizacaoSW(false));
 }
 }
