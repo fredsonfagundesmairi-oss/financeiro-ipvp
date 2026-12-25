@@ -863,6 +863,7 @@ async function apiDemo(acao, extra = {}) {
       ultimos: demo.lancamentos.slice().sort((a, b) => b.dataISO.localeCompare(a.dataISO)).slice(0, 8),
       escritaAtivada: true, ambiente: 'demonstração', graficos: demoGraficos(), resumo: demoResumo() };
     case 'relatorios': return { receitas: demoPorCategoria('receita'), despesas: demoPorCategoria('despesa'), graficos: demoGraficos(), resumo: demoResumo() };
+    case 'relatorio-email': demoLog('Relatório enviado por e-mail (demonstração)', (extra.titulo||'')+' → '+(extra.destino||'')); return { enviado:true, destino:extra.destino, nomeArquivo:extra.nomeArquivo||'relatorio.pdf', demonstracao:true };
     case 'sincronizar-ano': demoExigir(); return { sincronizado: true, meses: 1, lancamentos: demo.lancamentos.length, duracaoMs: 120, atualizadoEm: new Date().toISOString(), resumo: demoResumo() };
     case 'dizimos': demoExigir(); return rec.filter(x => x.categoria === 'Dízimo')
       .sort((a, b) => b.dataISO.localeCompare(a.dataISO)).map(x => ({ data: x.data, descricao: x.descricao, valor: x.valor }));
@@ -2125,23 +2126,25 @@ function graficoMesesPdf(meses){
 }
 
 /* ---------------- PDF: relatórios e extrato (imprimir/salvar) ---------------- */
-function imprimirFolha(titulo, corpoHtml) {
-  const folha = '<div class="folha-recibo folha-relatorio">' +
-    '<div class="folha-cabecalho"><img src="logo-ipvp-branca.png" alt="">' +
-    '<div><strong>Igreja Presbiteriana em Várzea do Poço</strong><small>Tesouraria IPVP 2.0 · ' +
+function folhaRelatorioHtml(titulo, corpoHtml) {
+  return '<div class="folha-recibo folha-relatorio">' +
+    '<div class="folha-cabecalho"><div><strong>Igreja Presbiteriana em Várzea do Poço</strong><small>Tesouraria IPVP 2.0 · ' +
     new Date().toLocaleDateString('pt-BR') + '</small></div></div>' +
     '<h2>' + esc(titulo) + '</h2>' + corpoHtml + '</div>';
+}
+function imprimirFolha(titulo, corpoHtml) {
+  const folha = folhaRelatorioHtml(titulo, corpoHtml).replace('<div class="folha-cabecalho">','<div class="folha-cabecalho"><img src="logo-ipvp-branca.png" alt="">');
   $('relatorio-impressao').innerHTML = folha;
   document.body.classList.add('imprimindo-relatorio');
   window.print();
   setTimeout(() => document.body.classList.remove('imprimindo-relatorio'), 600);
 }
-$('rel-pdf').onclick = () => {
+function gerarRelatorioMesAno() {
   const rel = dadosRelatorios || {}, rr = rel.resumo || {};
   const tab = (t, itens) => '<h3>' + t + '</h3><table><thead><tr><th>Categoria</th><th>Total</th></tr></thead><tbody>' +
     (itens || []).map(x => '<tr><td>' + esc(x.categoria) + '</td><td>' + moedaReal(x.total) + '</td></tr>').join('') + '</tbody></table>';
   const contaPdf = contaRapidaMes(rr, $('rel-mes') ? $('rel-mes').value : '');
-  imprimirFolha('Relatório da Tesouraria' + (contaPdf ? ' — ' + contaPdf.nomeMes : ''),
+  return { titulo:'Relatório da Tesouraria' + (contaPdf ? ' — ' + contaPdf.nomeMes : ''), tipoRelatorio:'relatorio', corpo:
     (contaPdf ? '<h3>Conta rápida do mês</h3><p style="font-size:1.1rem;line-height:1.6"><strong>' + esc(contaPdf.texto) + '</strong></p>' +
       '<table><tbody>' +
       '<tr><td>Saldo de ' + esc(contaPdf.nomeMesAnterior) + '</td><td>' + moedaReal(contaPdf.saldoAnterior) + '</td></tr>' +
@@ -2159,30 +2162,45 @@ $('rel-pdf').onclick = () => {
     '</tbody></table>' + tab('Receitas por categoria', rel.receitas) + graficoBarrasPdf('Gráfico — Receitas por categoria',rel.receitas,'#1b7a4d') + tab('Despesas por categoria', rel.despesas) + graficoBarrasPdf('Gráfico — Despesas por categoria',rel.despesas,'#b03a2e') + graficoMesesPdf(rr.meses) +
     '<h3>Mês a mês</h3><table><thead><tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Acumulado</th></tr></thead><tbody>' +
     (rr.meses || []).map(m => '<tr><td>' + esc(m.mes) + '</td><td>' + moedaReal(m.entradas) + '</td><td>' + moedaReal(m.saidas) + '</td><td>' + moedaReal(m.saldoAcumulado) + '</td></tr>').join('') +
-    '</tbody></table>');
-};
-$('lanc-pdf').onclick = () => {
+    '</tbody></table>' };
+}
+$('rel-pdf').onclick = () => { const r=gerarRelatorioMesAno(); imprimirFolha(r.titulo,r.corpo); };
+
+async function gerarExtratoTipo(tipo,titulo){
+  let itens=listaLancamentos||[];
+  try{const d=await api('lancamentos',{limite:1000});itens=(d&&d.itens)||itens;}catch(e){}
+  if(tipo)itens=itens.filter(x=>x.tipo===tipo);
+  const rec=itens.filter(x=>x.tipo==='receita').reduce((a,x)=>a+Number(x.valor||0),0);
+  const des=itens.filter(x=>x.tipo==='despesa').reduce((a,x)=>a+Number(x.valor||0),0);
+  return { titulo, tipoRelatorio: tipo==='receita'?'receitas':tipo==='despesa'?'despesas':'lancamentos', corpo:'<table><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Valor</th></tr></thead><tbody>'+
+   itens.map(x=>'<tr><td>'+esc(x.data||isoParaBR(x.dataISO))+'</td><td>'+esc(x.descricao)+'</td><td>'+esc(x.categoria||'')+'</td><td>'+(x.tipo==='despesa'?'− ':'+ ')+moedaReal(x.valor)+'</td></tr>').join('')+
+   '</tbody></table><table><tbody><tr><td>Total de entradas</td><td>'+moedaReal(rec)+'</td></tr><tr><td>Total de saídas</td><td>'+moedaReal(des)+'</td></tr><tr class="folha-total"><td>Saldo</td><td>'+moedaReal(rec-des)+'</td></tr></tbody></table>' };
+}
+async function imprimirExtratoTipo(tipo,titulo){ const r=await gerarExtratoTipo(tipo,titulo); imprimirFolha(r.titulo,r.corpo); }
+[['rel-pdf-receitas','receita','Extrato de Receitas'],['rel-pdf-despesas','despesa','Extrato de Despesas'],['rel-pdf-lancamentos','','Extrato de Lançamentos']].forEach(([id,tipo,titulo])=>{const b=document.getElementById(id);if(b)b.onclick=()=>imprimirExtratoTipo(tipo,titulo);});
+function gerarExtratoLancamentos() {
   const titulo = $('lanc-titulo').textContent;
   const rec = listaLancamentos.filter(x => x.tipo === 'receita').reduce((s, x) => s + x.valor, 0);
   const des = listaLancamentos.filter(x => x.tipo === 'despesa').reduce((s, x) => s + x.valor, 0);
-  imprimirFolha('Extrato — ' + titulo,
+  return { titulo:'Extrato — ' + titulo, tipoRelatorio:'lancamentos', corpo:
     '<table><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Valor</th></tr></thead><tbody>' +
     listaLancamentos.map(x => '<tr><td>' + esc(x.data || isoParaBR(x.dataISO)) + '</td><td>' + esc(x.descricao) +
       '</td><td>' + esc(x.categoria || '') + '</td><td>' + (x.tipo === 'despesa' ? '− ' : '+ ') + moedaReal(x.valor) + '</td></tr>').join('') +
     '</tbody></table><table><tbody>' +
     '<tr><td>Total de entradas</td><td>' + moedaReal(rec) + '</td></tr>' +
     '<tr><td>Total de saídas</td><td>' + moedaReal(des) + '</td></tr>' +
-    '<tr class="folha-total"><td>Saldo do período listado</td><td>' + moedaReal(rec - des) + '</td></tr></tbody></table>');
-};
+    '<tr class="folha-total"><td>Saldo do período listado</td><td>' + moedaReal(rec - des) + '</td></tr></tbody></table>' };
+}
+$('lanc-pdf').onclick = () => { const r=gerarExtratoLancamentos(); imprimirFolha(r.titulo,r.corpo); };
 
 
 /* Extrato Conselho/Conselho Fiscal: só agregados, SEM nomes de dizimistas nem entradas individuais */
 const btnConselho=document.getElementById('rel-pdf-conselho');
-if(btnConselho) btnConselho.onclick=()=>{
+function gerarExtratoConselho(){
   const rel=dadosRelatorios||{}, rr=rel.resumo||{};
   const conta=contaRapidaMes(rr, $('rel-mes')?$('rel-mes').value:'');
   const tab=(t,itens)=>'<h3>'+t+'</h3><table><thead><tr><th>Categoria</th><th>Total</th></tr></thead><tbody>'+(itens||[]).map(x=>'<tr><td>'+esc(x.categoria)+'</td><td>'+moedaReal(x.total)+'</td></tr>').join('')+'</tbody></table>';
-  imprimirFolha('Extrato para o Conselho / Conselho Fiscal'+(conta?' — '+conta.nomeMes:''),
+  return { titulo:'Extrato para o Conselho / Conselho Fiscal'+(conta?' — '+conta.nomeMes:''), tipoRelatorio:'conselho', corpo:
     '<p><em>Documento agregado por categoria e mês. Não contém nomes de dizimistas nem lançamentos individuais de entrada.</em></p>'+
     (conta?'<h3>Conta rápida do mês</h3><p style="font-size:1.1rem"><strong>'+esc(conta.texto)+'</strong></p>':'')+
     tab('Entradas por categoria',rel.receitas)+graficoBarrasPdf('Gráfico — Entradas por categoria',rel.receitas,'#1b7a4d')+
@@ -2190,8 +2208,9 @@ if(btnConselho) btnConselho.onclick=()=>{
     graficoMesesPdf(rr.meses)+
     '<h3>Mês a mês</h3><table><thead><tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Saldo acumulado</th></tr></thead><tbody>'+
     (rr.meses||[]).map(m=>'<tr><td>'+esc(m.mes)+'</td><td>'+moedaReal(m.entradas)+'</td><td>'+moedaReal(m.saidas)+'</td><td>'+moedaReal(m.saldoAcumulado)+'</td></tr>').join('')+'</tbody></table>'+
-    '<div class="folha-assinatura"><span></span>Tesouraria IPVP</div>');
-};
+    '<div class="folha-assinatura"><span></span>Tesouraria IPVP</div>' };
+}
+if(btnConselho) btnConselho.onclick=()=>{ const r=gerarExtratoConselho(); imprimirFolha(r.titulo,r.corpo); };
 /* Extrato anual Presbitério/PNOB no modelo oficial CSM-IPB salvo no app
    (modelo-pnob.xlsx): PDF replica a seção financeira do formulário;
    XLSX preenche o próprio arquivo do modelo, formatação intacta. */
@@ -2200,7 +2219,7 @@ function anoPnobEscolhido(){
   return m?Number(m[1]):undefined;
 }
 const btnPnob=document.getElementById('rel-pdf-pnob');
-if(btnPnob) btnPnob.onclick=()=>{
+function gerarPnobPdf(){
   const d=dadosPnob(dadosRelatorios||{},anoPnobEscolhido());
   const pct=v=>(Number(v||0)*100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
   const linha=(rotulo,valor,percentual,classe)=>'<tr'+(classe?' class="'+classe+'"':'')+'><td>'+esc(rotulo)+'</td><td>R$</td><td>'+moedaReal(valor).replace('R$ ','')+'</td><td>'+pct(percentual)+'</td></tr>';
@@ -2217,7 +2236,7 @@ if(btnPnob) btnPnob.onclick=()=>{
     linha('Grande Total:',totalDes+saldoSeg,grande?1:0,'folha-total')+
     '</tbody></table></div>';
   const p=d.previsao;
-  imprimirFolha('Informações Cadastrais e Estatísticas — PNOB '+d.ano,
+  return { titulo:'Informações Cadastrais e Estatísticas — PNOB '+d.ano, tipoRelatorio:'pnob-pdf', corpo:
     '<div class="pnob-cab"><p><strong>ANO:</strong> '+d.ano+' &nbsp; <strong>SÍNODO:</strong> NOROESTE DA BAHIA &nbsp; <strong>PRESBITÉRIO:</strong> PRESBITÉRIO NOROESTE DA BAHIA (PNOB)</p>'+
     '<p><strong>I - Identificação:</strong> IGREJA PRESBITERIANA EM VÁRZEA DO POÇO · Av. Durval Gama, 17 — Centro, Várzea do Poço-BA · CNPJ 03.507.028/0001-08</p></div>'+
     '<h3 class="pnob-titulo">IV - Informações Financeiras</h3><div class="pnob-grade">'+
@@ -2227,18 +2246,22 @@ if(btnPnob) btnPnob.onclick=()=>{
     '<div class="pnob-final"><p><strong>VI - Informações Finais</strong></p><p>Secretário do Conselho: ADEVALDO MARQUES RIOS</p>'+
     '<p>Local: ______________________ &nbsp; Data: ____/____/________</p>'+
     '<div class="folha-assinatura"><span></span>Assinatura do Secretário do Conselho</div>'+
-    '<p class="pnob-nota">CSM-IPB - 2021-v.8.0</p></div>');
-};
+    '<p class="pnob-nota">CSM-IPB - 2021-v.8.0</p></div>' };
+}
+if(btnPnob) btnPnob.onclick=()=>{ const r=gerarPnobPdf(); imprimirFolha(r.titulo,r.corpo); };
+async function gerarPnobXlsxBytes(){
+  const d=dadosPnob(dadosRelatorios||{},anoPnobEscolhido());
+  const resp=await fetch('modelo-pnob.xlsx');
+  if(!resp.ok) throw new Error('Modelo PNOB não encontrado no aplicativo.');
+  const modelo=new Uint8Array(await resp.arrayBuffer());
+  return { d, bytes: await gerarXlsxPnob(modelo,d) };
+}
 const btnPnobXlsx=document.getElementById('rel-xlsx-pnob');
 if(btnPnobXlsx) btnPnobXlsx.onclick=async()=>{
   const textoOriginal=btnPnobXlsx.textContent;
   try{
     btnPnobXlsx.disabled=true; btnPnobXlsx.textContent='Gerando XLSX no modelo PNOB…';
-    const d=dadosPnob(dadosRelatorios||{},anoPnobEscolhido());
-    const resp=await fetch('modelo-pnob.xlsx');
-    if(!resp.ok) throw new Error('Modelo PNOB não encontrado no aplicativo.');
-    const modelo=new Uint8Array(await resp.arrayBuffer());
-    const bytes=await gerarXlsxPnob(modelo,d);
+    const {d,bytes}=await gerarPnobXlsxBytes();
     const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
     const a=document.createElement('a'); a.href=url; a.download='FINANCEIRO-'+d.ano+'-PNOB-IPVP.xlsx';
     document.body.appendChild(a); a.click(); a.remove();
@@ -2247,6 +2270,64 @@ if(btnPnobXlsx) btnPnobXlsx.onclick=async()=>{
   }catch(e){ mostrarToast('Não consegui gerar o XLSX PNOB: '+(e.message||e)); }
   finally{ btnPnobXlsx.disabled=false; btnPnobXlsx.textContent=textoOriginal; }
 };
+
+
+/* ---------------- Enviar relatório por e-mail (anexo PDF/XLSX) ----------------
+   Todo relatório tem botão próprio. Destino: e-mail do Pr. Fredson já
+   preenchido, ou outro e-mail digitado. Sempre confirma o destino antes
+   de enviar. PDF é gerado no servidor (Apps Script) a partir da mesma
+   folha da impressão; XLSX PNOB vai em base64 do arquivo gerado aqui. */
+const EMAIL_PASTOR = 'fredsonfagundesmairi@gmail.com';
+function destinoEmailRelatorio() {
+  const campo = $('rel-email-destino');
+  const destino = campo ? campo.value.trim() : EMAIL_PASTOR;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(destino)) throw new Error('Confira o e-mail de destino: parece incompleto.');
+  return destino;
+}
+function nomeArquivoRelatorio(titulo, extensao) {
+  const base = String(titulo || 'relatorio').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'relatorio';
+  return base + '.' + extensao;
+}
+function bytesParaBase64(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+async function enviarRelatorioEmail(gerar, botao) {
+  const textoOriginal = botao ? botao.textContent : '';
+  try {
+    const destino = destinoEmailRelatorio();
+    if (botao) { botao.disabled = true; botao.textContent = 'Preparando anexo…'; }
+    const r = await gerar();
+    const nomeArquivo = r.nomeArquivo || nomeArquivoRelatorio(r.titulo, r.anexoBase64 ? 'xlsx' : 'pdf');
+    const ok = await confirmarAcao('Enviar por e-mail?',
+      r.titulo + '\nAnexo: ' + nomeArquivo + '\nPara: ' + destino, 'Enviar agora');
+    if (!ok) { mostrarToast('Envio cancelado. Nada foi enviado.'); return; }
+    if (botao) botao.textContent = 'Enviando…';
+    const payload = { destino, titulo: r.titulo, tipoRelatorio: r.tipoRelatorio || 'relatorio', nomeArquivo };
+    if (r.anexoBase64) { payload.anexoBase64 = r.anexoBase64; payload.mime = r.mime; }
+    else payload.html = folhaRelatorioHtml(r.titulo, r.corpo);
+    const resp = await api('relatorio-email', payload);
+    mostrarToast(modoDemo ? 'Demonstração: e-mail simulado para ' + destino + ' (nada saiu de verdade).'
+      : 'Relatório enviado para ' + ((resp && resp.destino) || destino) + ' com o anexo ' + nomeArquivo + '.');
+  } catch (e) { mostrarToast('Não consegui enviar: ' + (e.message || e)); }
+  finally { if (botao) { botao.disabled = false; botao.textContent = textoOriginal; } }
+}
+[['rel-email-pdf', () => gerarRelatorioMesAno()],
+ ['rel-email-receitas', () => gerarExtratoTipo('receita', 'Extrato de Receitas')],
+ ['rel-email-despesas', () => gerarExtratoTipo('despesa', 'Extrato de Despesas')],
+ ['rel-email-lancamentos', () => gerarExtratoTipo('', 'Extrato de Lançamentos')],
+ ['rel-email-conselho', () => gerarExtratoConselho()],
+ ['rel-email-pnob-pdf', () => gerarPnobPdf()],
+ ['rel-email-pnob-xlsx', async () => { const { d, bytes } = await gerarPnobXlsxBytes();
+   return { titulo: 'Extrato anual Presbitério (PNOB) ' + d.ano + ' — XLSX no modelo oficial',
+     tipoRelatorio: 'pnob-xlsx', nomeArquivo: 'FINANCEIRO-' + d.ano + '-PNOB-IPVP.xlsx',
+     mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+     anexoBase64: bytesParaBase64(bytes) }; }]
+].forEach(([id, gerar]) => { const b = document.getElementById(id); if (b) b.onclick = () => enviarRelatorioEmail(gerar, b); });
+const btnLancEmail = document.getElementById('lanc-email');
+if (btnLancEmail) btnLancEmail.onclick = () => enviarRelatorioEmail(() => gerarExtratoLancamentos(), btnLancEmail);
 
 /* ---------------- Histórico 2026 (relatório; conselho pode ver) ---------------- */
 async function carregarHistorico() {
@@ -2392,7 +2473,7 @@ $('saldo-form').onsubmit = async ev => {
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20261224-tesouraria2-16';
+const VERSAO_APP = '20261224-tesouraria2-19';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });
