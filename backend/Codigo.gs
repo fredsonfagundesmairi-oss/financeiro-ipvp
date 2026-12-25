@@ -2066,15 +2066,18 @@ function compromissoSalvar_(sessao, comp) {
   });
 }
 
-// ---------- Backup diário (atualização 35) ----------
+// ---------- Backup diário completo e único (atualizações 35/36) ----------
 // Cada lançamento já grava direto na planilha Google (Drive) na hora;
-// além disso, às 23h (America/Bahia) uma cópia completa da planilha é
-// salva em "Tesouraria IPVP 2.0 — Backups/BKP_AUTO_AAAA-MM-DD".
-// Mesmo dia não duplica; retenção de 90 dias (mais antigos vão à lixeira).
+// além disso, às 23h (America/Bahia) é criado um pacote recuperável em
+// "Tesouraria IPVP 2.0 — Backups/BKP_AUTO_AAAA-MM-DD", contendo:
+// planilha atual (todas as abas), planilha original, Documentos e
+// Comprovantes recursivos, arquivos vinculados fora dessas pastas,
+// configurações/propriedades necessárias e manifesto com mapa de IDs.
+// Fica sempre somente o pacote automático mais recente: o novo é criado
+// e conferido primeiro; só então os BKP_AUTO_* anteriores vão à lixeira.
 var PASTA_BACKUPS = 'Tesouraria IPVP 2.0 — Backups';
 var BACKUP_HANDLER = 'backupDiarioTesouraria';
 var BACKUP_HORA = 23;
-var BACKUP_RETENCAO_DIAS = 90;
 function gatilhosBackup_() {
   try { return ScriptApp.getProjectTriggers().filter(function (t) {
     return t.getHandlerFunction && t.getHandlerFunction() === BACKUP_HANDLER; }); }
@@ -2102,25 +2105,202 @@ function pastaBackups_() {
 function nomeBackup_(data) {
   return 'BKP_AUTO_' + Utilities.formatDate(data || new Date(), 'America/Bahia', 'yyyy-MM-dd');
 }
+function iteradorParaLista_(it) {
+  var lista = [];
+  while (it && it.hasNext()) lista.push(it.next());
+  return lista;
+}
+function pastaPorNomeBackup_(nome) {
+  var it = DriveApp.getFoldersByName(nome);
+  return it.hasNext() ? it.next() : null;
+}
+function infoArquivoBackup_(arquivo, caminho) {
+  return { backupId: arquivo.getId(), url: arquivo.getUrl(), nome: arquivo.getName(),
+    caminho: caminho || arquivo.getName(),
+    mime: arquivo.getMimeType ? arquivo.getMimeType() : '',
+    tamanho: arquivo.getSize ? Number(arquivo.getSize() || 0) : 0 };
+}
+function copiarPastaBackup_(origem, destino, caminho, estado, visitadas) {
+  var resultado = { pastas: 0, arquivos: 0, bytes: 0 };
+  if (!origem) return resultado;
+  var origemId = origem.getId();
+  if (visitadas[origemId]) return resultado;
+  visitadas[origemId] = true;
+  iteradorParaLista_(origem.getFiles()).forEach(function (arquivo) {
+    if (arquivo.isTrashed && arquivo.isTrashed()) return;
+    var copia = arquivo.makeCopy(arquivo.getName(), destino);
+    var caminhoArquivo = caminho + '/' + arquivo.getName();
+    if (!estado.mapa[arquivo.getId()]) estado.mapa[arquivo.getId()] = infoArquivoBackup_(copia, caminhoArquivo);
+    resultado.arquivos++;
+    resultado.bytes += copia.getSize ? Number(copia.getSize() || 0) : 0;
+  });
+  iteradorParaLista_(origem.getFolders()).forEach(function (subpasta) {
+    if (subpasta.isTrashed && subpasta.isTrashed()) return;
+    var destinoSub = destino.createFolder(subpasta.getName());
+    var sub = copiarPastaBackup_(subpasta, destinoSub, caminho + '/' + subpasta.getName(), estado, visitadas);
+    resultado.pastas += 1 + sub.pastas;
+    resultado.arquivos += sub.arquivos;
+    resultado.bytes += sub.bytes;
+  });
+  return resultado;
+}
+function inventarioPlanilhaBackup_(id) {
+  var ss = SpreadsheetApp.openById(id);
+  return { origemId: id, nomeOriginal: ss.getName ? ss.getName() : '',
+    abas: (ss.getSheets ? ss.getSheets() : []).map(function (aba) {
+      return { nome: aba.getName(), linhas: aba.getLastRow ? aba.getLastRow() : 0,
+        colunas: aba.getLastColumn ? aba.getLastColumn() : 0 };
+    }) };
+}
+function propriedadesBackup_() {
+  var props = PropertiesService.getScriptProperties(), saida = {};
+  props.getKeys().sort().forEach(function (chave) {
+    // Sessões/acessos salvos e caches derivados não são dados a restaurar.
+    if (chave.indexOf('acesso_') === 0 || chave.indexOf('cache_') === 0 || chave === 'backup_ultimo') return;
+    saida[chave] = props.getProperty(chave);
+  });
+  return saida;
+}
+function idsVinculadosBackup_() {
+  var ids = {};
+  function adicionar(id) { id = String(id || '').trim(); if (id) ids[id] = true; }
+  linhasDocumentos_().forEach(function (d) { adicionar(d.driveId || driveIdDaUrl_(d.url)); });
+  despesas_().forEach(function (d) { adicionar(driveIdDaUrl_(d.comprovante)); });
+  var props = PropertiesService.getScriptProperties();
+  props.getKeys().forEach(function (chave) {
+    if (chave.indexOf('comp_receita_') === 0) adicionar(driveIdDaUrl_(props.getProperty(chave)));
+  });
+  return Object.keys(ids);
+}
+function textoRestauracaoBackup_() {
+  return [
+    'TESOURARIA IPVP 2.0 — COMO RESTAURAR ESTE BACKUP',
+    '',
+    'Este pacote contém a planilha atual com todas as abas, a planilha original,',
+    'as pastas Documentos e Comprovantes, arquivos vinculados, configurações e',
+    'o manifesto.json com o mapa dos IDs antigos para os IDs das cópias.',
+    '',
+    '1. Faça uma cópia da planilha restaurada e confira Receitas, Despesas,',
+    '   Membros, Compromissos, Recibos, Documentos, Logs e Historico_2026.',
+    '2. No backend Apps Script, aponte PLANILHA_ID para a planilha restaurada',
+    '   (ou substitua o conteúdo da planilha em uso, com autorização do pastor).',
+    '3. Restaure as pastas Documentos/Comprovantes no Drive. Na aba Documentos',
+    '   e nos comprovantes de Despesas, troque DriveId/Url antigos pelos valores',
+    '   correspondentes em manifesto.json > mapaArquivos.',
+    '4. Restaure as chaves de configuracao-propriedades.json nas Propriedades',
+    '   do Script. Ele contém usuários e hash/salt das senhas: não compartilhe.',
+    '   Sessões e acessos salvos não são restaurados; todos entram de novo.',
+    '5. Reimplante o backend na mesma URL /exec, abra o aplicativo como pastor,',
+    '   confira saldos/relatórios/documentos e reative backup e lembretes.',
+    '',
+    'Nunca apague o pacote antes de concluir e testar a restauração.'
+  ].join('\n');
+}
 function executarBackup_(data) {
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  var pacote = null;
   try {
-    var nome = nomeBackup_(data), pasta = pastaBackups_();
-    var existentes = pasta.getFilesByName(nome);
-    if (existentes.hasNext()) {
-      var f = existentes.next();
-      return { nome: nome, jaExistia: true, id: f.getId(), url: f.getUrl(), pasta: PASTA_BACKUPS };
+    var nome = nomeBackup_(data), raiz = pastaBackups_();
+    // Coleta pacotes anteriores (arquivo da versão 35 ou pasta completa).
+    // Eles só são removidos depois que o novo pacote termina.
+    var anteriores = iteradorParaLista_(raiz.getFiles()).concat(iteradorParaLista_(raiz.getFolders()))
+      .filter(function (item) {
+        return /^BKP_AUTO_\d{4}-\d{2}-\d{2}( \(novo\))?$/.test(item.getName());
+      });
+    pacote = raiz.createFolder(nome + ' (novo)');
+    var estado = { mapa: {} }, contagens = { arquivos: 0, pastas: 0, bytes: 0 };
+
+    var planilhaAtual = inventarioPlanilhaBackup_(PLANILHA_ID);
+    var copiaAtual = DriveApp.getFileById(PLANILHA_ID)
+      .makeCopy('01-Planilha-Tesouraria-IPVP-2.0', pacote);
+    planilhaAtual.backup = infoArquivoBackup_(copiaAtual, copiaAtual.getName());
+    contagens.arquivos++; contagens.bytes += planilhaAtual.backup.tamanho;
+
+    var planilhaOriginal = null;
+    if (PLANILHA_ORIGINAL_ID && PLANILHA_ORIGINAL_ID !== PLANILHA_ID) {
+      planilhaOriginal = inventarioPlanilhaBackup_(PLANILHA_ORIGINAL_ID);
+      var copiaOriginal = DriveApp.getFileById(PLANILHA_ORIGINAL_ID)
+        .makeCopy('02-Planilha-original-Sistema-Financeiro-IPVP', pacote);
+      planilhaOriginal.backup = infoArquivoBackup_(copiaOriginal, copiaOriginal.getName());
+      contagens.arquivos++; contagens.bytes += planilhaOriginal.backup.tamanho;
     }
-    var copia = DriveApp.getFileById(PLANILHA_ID).makeCopy(nome, pasta);
-    // Retenção: apaga (lixeira) backups automáticos com mais de 90 dias.
-    var limite = Date.now() - BACKUP_RETENCAO_DIAS * 86400000, arquivos = pasta.getFiles();
-    while (arquivos.hasNext()) {
-      var arq = arquivos.next();
-      if (/^BKP_AUTO_\d{4}-\d{2}-\d{2}$/.test(arq.getName()) && arq.getDateCreated().getTime() < limite) arq.setTrashed(true);
-    }
-    PropertiesService.getScriptProperties().setProperty('backup_ultimo',
-      JSON.stringify({ nome: nome, em: new Date().toISOString(), id: copia.getId() }));
-    return { nome: nome, jaExistia: false, id: copia.getId(), url: copia.getUrl(), pasta: PASTA_BACKUPS };
+
+    var pastas = [];
+    [PASTA_DOCUMENTOS, PASTA_COMPROVANTES].forEach(function (nomePasta) {
+      var origem = pastaPorNomeBackup_(nomePasta);
+      var destino = pacote.createFolder(nomePasta);
+      var copia = copiarPastaBackup_(origem, destino, nomePasta, estado, {});
+      pastas.push({ nome: nomePasta, existia: !!origem, pastas: copia.pastas,
+        arquivos: copia.arquivos, bytes: copia.bytes });
+      contagens.pastas += 1 + copia.pastas;
+      contagens.arquivos += copia.arquivos;
+      contagens.bytes += copia.bytes;
+    });
+
+    // Arquivos citados no catálogo/vínculos, mesmo fora das pastas acima.
+    var vinculados = { copiados: 0, jaNasPastas: 0, falhas: [] };
+    var destinoVinculados = null;
+    idsVinculadosBackup_().forEach(function (id) {
+      if (estado.mapa[id]) { vinculados.jaNasPastas++; return; }
+      try {
+        if (!destinoVinculados) {
+          destinoVinculados = pacote.createFolder('Documentos vinculados');
+          contagens.pastas++;
+        }
+        var arquivo = DriveApp.getFileById(id);
+        if (arquivo.isTrashed && arquivo.isTrashed()) throw new Error('arquivo na lixeira');
+        var copia = arquivo.makeCopy(arquivo.getName(), destinoVinculados);
+        estado.mapa[id] = infoArquivoBackup_(copia, 'Documentos vinculados/' + arquivo.getName());
+        vinculados.copiados++;
+        contagens.arquivos++;
+        contagens.bytes += estado.mapa[id].tamanho;
+      } catch (e) {
+        vinculados.falhas.push({ driveId: id, erro: String(e.message || e) });
+      }
+    });
+
+    var propriedades = propriedadesBackup_();
+    var config = {
+      formato: 'tesouraria-ipvp-2.0-propriedades', versao: 1,
+      criadoEm: new Date().toISOString(),
+      observacao: 'Contém usuários e hash/salt de senhas. Não compartilhe.',
+      propriedades: propriedades
+    };
+    pacote.createFile(Utilities.newBlob(JSON.stringify(config, null, 2),
+      'application/json', 'configuracao-propriedades.json'));
+    pacote.createFile(Utilities.newBlob(textoRestauracaoBackup_(),
+      'text/plain', 'COMO-RESTAURAR.txt'));
+    contagens.arquivos += 2;
+
+    var manifesto = {
+      formato: 'tesouraria-ipvp-2.0-backup-completo', versao: 2,
+      nome: nome, criadoEm: new Date().toISOString(), unico: true,
+      substituicao: 'sempre-somente-o-mais-recente',
+      planilhaAtual: planilhaAtual, planilhaOriginal: planilhaOriginal,
+      pastas: pastas, arquivosVinculados: vinculados,
+      configuracao: { arquivo: 'configuracao-propriedades.json',
+        propriedades: Object.keys(propriedades).sort() },
+      mapaArquivos: estado.mapa, contagens: contagens,
+      restauracao: 'COMO-RESTAURAR.txt'
+    };
+    pacote.createFile(Utilities.newBlob(JSON.stringify(manifesto, null, 2),
+      'application/json', 'manifesto.json'));
+    contagens.arquivos++;
+
+    // Pacote novo completo: agora sim substitui todos os anteriores.
+    anteriores.forEach(function (anterior) { anterior.setTrashed(true); });
+    pacote.setName(nome);
+    var resumo = { nome: nome, em: new Date().toISOString(), id: pacote.getId(),
+      url: pacote.getUrl(), completo: true, arquivos: contagens.arquivos,
+      bytes: contagens.bytes, falhasVinculados: vinculados.falhas.length };
+    PropertiesService.getScriptProperties().setProperty('backup_ultimo', JSON.stringify(resumo));
+    return { nome: nome, jaExistia: false, substituidos: anteriores.length,
+      completo: true, arquivos: contagens.arquivos, bytes: contagens.bytes,
+      falhasVinculados: vinculados.falhas,
+      id: pacote.getId(), url: pacote.getUrl(), pasta: PASTA_BACKUPS };
+  } catch (e) {
+    if (pacote) { try { pacote.setTrashed(true); } catch (e2) {} }
+    throw e;
   } finally { lock.releaseLock(); }
 }
 function backupDiarioTesouraria() { return executarBackup_(new Date()); }
@@ -2128,7 +2308,10 @@ function backupStatus_() {
   var ultimo = null;
   try { ultimo = JSON.parse(PropertiesService.getScriptProperties().getProperty('backup_ultimo') || 'null'); } catch (e) {}
   return { gatilhoInstalado: gatilhosBackup_().length > 0, hora: BACKUP_HORA,
-    fuso: 'America/Bahia', pasta: PASTA_BACKUPS, retencaoDias: BACKUP_RETENCAO_DIAS, ultimo: ultimo };
+    fuso: 'America/Bahia', pasta: PASTA_BACKUPS, unico: true, completo: true,
+    conteudo: ['planilha atual', 'planilha original', 'documentos', 'comprovantes',
+      'arquivos vinculados', 'configurações', 'manifesto de restauração'],
+    substituicao: 'sempre', ultimo: ultimo };
 }
 function backupInstalar_(sessao) {
   return escrita_(sessao, 'Backup diário ativado', function () {
@@ -2141,7 +2324,9 @@ function backupAgora_(sessao) {
   return escrita_(sessao, 'Backup manual', function () {
     var b = executarBackup_(new Date());
     return { dados: { backup: b, status: backupStatus_() },
-      detalhes: b.nome + (b.jaExistia ? ' já existia' : ' criado') };
+      detalhes: b.nome + ' completo criado · ' + b.arquivos + ' arquivo(s)' +
+        (b.substituidos ? ' · substituiu ' + b.substituidos + ' backup(s) anterior(es)' : '') +
+        (b.falhasVinculados.length ? ' · ' + b.falhasVinculados.length + ' vinculado(s) inacessível(is)' : '') };
   });
 }
 
