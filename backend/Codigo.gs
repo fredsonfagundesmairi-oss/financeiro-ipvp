@@ -656,7 +656,19 @@ function painel_(sessao) {
 function relatorios_() {
   var calc = obterCalculos_();
   var r = resumoDeMeses_(calc.agg);
-  return { receitas: r.receitasCategoria, despesas: r.despesasCategoria, graficos: r.graficos, resumo: r.resumo,
+  // Conselho/Fiscal: saídas lançamento a lançamento (data, categoria,
+  // destino/descrição, valor). Entradas NÃO vão individuais aqui:
+  // só os agregados por categoria acima, sem nome de dizimista.
+  var despesasDetalhadas = despesas_().slice().sort(function (a, b) {
+    var da = dataObj_(a.data), db = dataObj_(b.data);
+    var dif = (da ? da.getTime() : 0) - (db ? db.getTime() : 0);
+    return dif !== 0 ? dif : num_(a.id) - num_(b.id);
+  }).map(function (x) {
+    return { data: data_(x.data), dataISO: dataISO_(x.data), descricao: x.descricao,
+      categoria: x.categoria, valor: x.valor };
+  });
+  return { receitas: r.receitasCategoria, despesas: r.despesasCategoria, despesasDetalhadas: despesasDetalhadas,
+    graficos: r.graficos, resumo: r.resumo,
     cache: { fonte: calc.fonte, atualizadoEm: calc.atualizadoEm, sincronizadoEm: calc.sincronizadoEm } };
 }
 
