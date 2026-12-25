@@ -92,19 +92,19 @@ const Puro = (() => {
   function sugerirCategoria(descricao, tipo) {
     const d = semAcento(descricao);
     const regras = tipo === 'receita' ? [
-      [/dizimo/, 'Dízimo'],
+      [/dizimo|\bdiz\b/, 'Dízimo'],
       [/oferta especifica|oferta mission|oferta de missoes/, 'Ofertas Específicas'],
       [/oferta|coleta|culto/, 'Oferta'],
       [/presbiterio|sinodo|parceria|repasse|convenio/, 'Parcerias'],
       [/pix recebido|transferencia recebida|ted recebida|credito/, 'Oferta']
     ] : [
-      [/sustento|pastor|prebenda|inss|salario/, 'Sustento Pastoral'],
+      [/sustento|pastor|prebenda|inss|salario|congrua|auxilio/, 'Sustento Pastoral'],
       [/verba presbiterial|presbiterio|sinodo/, 'Verba Presbiterial'],
       [/acao social|cesta|assistencia|doacao|ajuda/, 'Ação Social'],
       [/evangelismo|missao|missionari|literatura|folheto/, 'Evangelismo Local'],
-      [/energia|eletric|agua|esgoto|internet|telefone|aluguel|reforma|material|construcao|manutencao|equipamento|som|patrimonio|limpeza|gas\b/, 'Patrimônio'],
-      [/causa local|departamento|saf\b|uph\b|ump\b|upa\b|ucp\b|escola biblica|ebd\b/, 'Causas Locais'],
-      [/tarifa|taxa bancaria|juros|iof|pix enviado|pagamento|pagto|boleto/, 'Outras Despesas']
+      [/energia|eletric|agua|esgoto|saneamento|embasa|internet|telefone|aluguel|reforma|material|construcao|manutencao|equipamento|condicionado|som|patrimonio|limpeza|gas\b/, 'Patrimônio'],
+      [/causa local|departamento|zeladoria|contabilidade|saf\b|uph\b|ump\b|upa\b|ucp\b|escola biblica|ebd\b/, 'Causas Locais'],
+      [/tarifa|taxa bancaria|pacote servicos|juros|iof|pix enviado|pagamento|pagto|boleto/, 'Outras Despesas']
     ];
     for (const [re, cat] of regras) if (re.test(d)) return cat;
     return tipo === 'receita' ? 'Outras Receitas' : 'Outras Despesas';
@@ -195,53 +195,89 @@ const Puro = (() => {
      saldo (2º valor) nunca vira lançamento. */
   function textoPdfParaItens(texto, anoAtual) {
     const itens = [];
-    const reData = /(\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d{4}-\d{2}-\d{2})/;
+    const bruto = String(texto || '');
+    // Ano das datas dd/mm: vem do PERÍODO do extrato (ex.: 01/11/2026 -
+    // 30/11/2026), não do ano em que o arquivo é importado.
+    const periodo = bruto.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})\s*-\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    const dataDoExtrato = (dia, mes) => {
+      if (!periodo) return dataParaISO(dia + '/' + mes, anoAtual);
+      const ini = Date.UTC(+periodo[3], +periodo[2] - 1, +periodo[1]);
+      const fim = Date.UTC(+periodo[6], +periodo[5] - 1, +periodo[4]);
+      let melhor = '', dist = Infinity;
+      for (const ano of new Set([+periodo[3], +periodo[6]])) {
+        const t = Date.UTC(ano, mes - 1, dia);
+        const d = t < ini ? ini - t : t > fim ? t - fim : 0;
+        if (d < dist) { dist = d; melhor = ano + '-' + String(mes).padStart(2, '0') + '-' + String(dia).padStart(2, '0'); }
+      }
+      return melhor;
+    };
+    const reData = /(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?|(\d{4})-(\d{2})-(\d{2})/;
     const reValor = /-?\(?\d{1,3}(?:\.\d{3})*,\d{2}\)?[ ]?[DCdc]?\b|-?\d+,\d{2}[ ]?[DCdc]?\b/g;
-    const ignorar = d => /^(saldo|total|extrato|data\b|historico|documento|valor\b|agencia|conta\b|periodo|cooperativa|sicoob|pagina)/.test(semAcento(d).trim());
-    for (const linhaBruta of String(texto || '').split(/\r?\n/)) {
-      const linha = linhaBruta.replace(/\s+/g, ' ').trim();
+    const reValorSozinho = /^-?\(?\d{1,3}(?:\.\d{3})*,\d{2}\)?[ ]?[DCdc]$|^-?\d+,\d{2}[ ]?[DCdc]$/;
+    const ignorar = d => /^(saldo|total|extrato|data\b|historico|documento|valor\b|agencia|conta\b|periodo|cooperativa|sicoob|pagina|resumo|encargos|sac:|ouvidoria)/.test(semAcento(d).trim());
+    // Linha de continuação que não ajuda: documento, correspondente,
+    // CPF/CNPJ mascarado e rótulos genéricos do Pix.
+    const ruido = d => /^(doc\.:|corresp\.:|canal digital$|envio$|pix (recebido|enviado)$|(transferencia|pagamento|recebimento) pix$|\*\*\*\.|\d{2}\.\d{3}\.\d{3}\b)/.test(semAcento(d).trim());
+    const limparCont = d => d.replace(/^(remetente|favorecido|nome|detalhe|rem\.)\s*:\s*/i, '').trim();
+    const acrescentar = (item, contBruta) => {
+      const cont = limparCont(contBruta);
+      if (!cont || ruido(cont) || ignorar(cont) || !/[A-Za-zÀ-ÿ]{3,}/.test(cont)) return;
+      if (semAcento(item.descricao).includes(semAcento(cont))) return;
+      item.descricao = (item.descricao + ' — ' + cont).slice(0, 200);
+      item.categoria = sugerirCategoria(item.descricao, item.tipo);
+      item.hash = hashExtrato(item);
+    };
+    const novoItem = (dataISO, descricao, brutoValor) => {
+      const v = parseValorBR(brutoValor);
+      const sufixo = brutoValor.trim().slice(-1).toUpperCase();
+      const tipo = sufixo === 'D' ? 'despesa' : sufixo === 'C' ? 'receita' : (v < 0 ? 'despesa' : 'receita');
+      const valor = Math.abs(v);
+      if (!dataISO || !valor || ignorar(descricao)) return null;
+      const item = { tipo, data: dataISO, descricao: descricao || (tipo === 'receita' ? 'Receita importada' : 'Despesa importada'), categoria: '', valor: Math.round(valor * 100) / 100 };
+      item.categoria = sugerirCategoria(item.descricao, tipo);
+      item.hash = hashExtrato(item);
+      itens.push(item);
+      return item;
+    };
+    let pendente = null; // {dataISO, partes[]} — PDF célula a célula (Sicoob/iPhone)
+    let ultimo = null;
+    for (const linhaBruta of bruto.split(/\r?\n/)) {
+      const linha = linhaBruta.replace(/\f/g, ' ').replace(/\s+/g, ' ').trim();
       if (!linha) continue;
-      const md = linha.match(reData);
-      if (!md) {
-        // Continuação da descrição (ex.: "REMETENTE: FULANO" / favorecido).
-        const cont = linha.replace(/^(remetente|favorecido|nome|detalhe)\s*:\s*/i, '').trim();
-        if (itens.length && /[A-Za-zÀ-ÿ]{3,}/.test(cont) && !ignorar(cont) && !/^\d+$/.test(cont)) {
-          const ult = itens[itens.length - 1];
-          if (!semAcento(ult.descricao).includes(semAcento(cont))) ult.descricao = (ult.descricao + ' — ' + cont).slice(0, 200);
-          ult.categoria = sugerirCategoria(ult.descricao, ult.tipo);
-          ult.hash = hashExtrato(ult);
+      if (/^resumo$/i.test(linha)) break; // daqui em diante é resumo, não lançamento
+      const mdSozinha = linha.match(/^(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?$/);
+      if (mdSozinha) {
+        pendente = { dataISO: mdSozinha[3] ? dataParaISO(linha, anoAtual) : dataDoExtrato(+mdSozinha[1], +mdSozinha[2]), partes: [] };
+        ultimo = null;
+        continue;
+      }
+      if (pendente) {
+        if (reValorSozinho.test(linha)) {
+          ultimo = novoItem(pendente.dataISO, pendente.partes.join(' ').trim(), linha);
+          pendente = null;
+        } else if (!ignorar(linha) || /^saldo/i.test(linha)) {
+          pendente.partes.push(linha);
         }
+        continue;
+      }
+      const md = linha.match(reData);
+      if (!md || md.index > 2) { // continuação da descrição
+        if (ultimo) acrescentar(ultimo, linha);
         continue;
       }
       const resto = linha.slice(md.index + md[0].length);
       const valores = [...resto.matchAll(reValor)];
-      if (!valores.length) continue;
-      // Com C/D explícito, esse é o valor do lançamento (não o saldo).
-      const comCD = valores.find(m => /[DCdc]$/.test(m[0].trim()));
-      const escolhido = comCD || valores[0];
-      const bruto = escolhido[0];
-      let v = parseValorBR(bruto);
-      const sufixo = bruto.trim().slice(-1).toUpperCase();
-      let tipo;
-      if (sufixo === 'D') tipo = 'despesa';
-      else if (sufixo === 'C') tipo = 'receita';
-      else tipo = v < 0 ? 'despesa' : 'receita';
-      const valor = Math.abs(v);
-      if (!valor) continue;
+      if (!valores.length) { if (ultimo) acrescentar(ultimo, linha); continue; }
+      const escolhido = valores.find(m => /[DCdc]$/.test(m[0].trim())) || valores[0];
       let descricao = resto.slice(0, escolhido.index).replace(/R\$\s*$/i, '').replace(/[-–—:;|]+$/g, '').trim();
       descricao = descricao.replace(/\s+\d{5,}$/, '').trim(); // nº do documento no fim
       if (!descricao) descricao = linha.slice(0, md.index).trim();
-      if (ignorar(descricao)) continue;
-      const data = dataParaISO(md[1], anoAtual);
-      if (!data) continue;
-      const item = { tipo, data, descricao: descricao || (tipo === 'receita' ? 'Receita importada' : 'Despesa importada'), categoria: '', valor: Math.round(valor * 100) / 100 };
-      item.categoria = sugerirCategoria(item.descricao, tipo);
-      item.hash = hashExtrato(item);
-      itens.push(item);
+      const dataISO = md[4] ? md[4] + '-' + md[5] + '-' + md[6]
+        : md[3] ? dataParaISO(md[0], anoAtual) : dataDoExtrato(+md[1], +md[2]);
+      ultimo = novoItem(dataISO, descricao, escolhido[0]);
     }
     return itens;
   }
-
   /* Membro provável na descrição (nome completo ou 2+ partes do nome). */
   function sugerirMembro(descricao, membros) {
     const d = ' ' + semAcento(descricao).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ') + ' ';
@@ -450,8 +486,11 @@ const Puro = (() => {
       let dados = bytes.subarray(inicio, fim);
       while (dados.length && (dados[dados.length - 1] === 10 || dados[dados.length - 1] === 13)) dados = dados.subarray(0, -1);
       let conteudo = '';
-      try { conteudo = new TextDecoder('latin1').decode(await inflarZlib(dados.slice())); }
-      catch (e) { conteudo = new TextDecoder('latin1').decode(dados); } // stream sem compressão
+      // PDF gerado no iPhone (Sicoob) usa MacRomanEncoding: sem isso os
+      // acentos quebram (CRƒDITO). Demais PDFs seguem latin1/WinAnsi.
+      const codificacao = /MacRomanEncoding/.test(bruto) ? 'macintosh' : 'latin1';
+      try { conteudo = new TextDecoder(codificacao).decode(await inflarZlib(dados.slice())); }
+      catch (e) { conteudo = new TextDecoder(codificacao).decode(dados); } // stream sem compressão
       if (/\b(?:Tj|TJ)\b/.test(conteudo)) texto += extrairTextoConteudoPdf(conteudo) + '\n';
       re.lastIndex = fim + 9;
     }
