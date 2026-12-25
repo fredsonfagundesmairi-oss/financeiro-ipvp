@@ -7,11 +7,11 @@
 <meta name="application-name" content="Tesouraria IPVP 2.0">
 <meta name="apple-mobile-web-app-title" content="Tesouraria">
 <title>Tesouraria IPVP 2.0 — Versão 2.0 · 2027</title>
-<link rel="manifest" href="manifest.webmanifest?v=20261225-tesouraria2-31">
-<link rel="apple-touch-icon" href="icone-180.png?v=20261225-tesouraria2-31">
-<link rel="icon" href="icone-192.png?v=20261225-tesouraria2-31">
+<link rel="manifest" href="manifest.webmanifest?v=20261225-tesouraria2-32">
+<link rel="apple-touch-icon" href="icone-180.png?v=20261225-tesouraria2-32">
+<link rel="icon" href="icone-192.png?v=20261225-tesouraria2-32">
 <script>try{var t=localStorage.getItem('tesouraria2-tema');if(t==='escuro')document.documentElement.dataset.tema='escuro';}catch(e){}</script>
-<link rel="stylesheet" href="styles.css?v=20261225-tesouraria2-31">
+<link rel="stylesheet" href="styles.css?v=20261225-tesouraria2-32">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -43,7 +43,7 @@
 </div>
 <main>
   <section id="login" class="cartao">
-    <p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 31</p>
+    <p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 32</p>
     <h1>Tesouraria IPVP 2.0</h1>
     <p class="muted">Use o usuário e a senha definidos na instalação.</p>
     <form id="login-form" method="post" action="#">
@@ -520,11 +520,45 @@
     </div>
   </section>
 
+  <section id="usuarios" hidden>
+    <div class="cartao">
+      <div class="cabecalho-cartao"><button type="button" class="voltar" data-voltar-mais>‹ Mais</button></div>
+      <h2>Usuários e senhas</h2>
+      <p class="muted">Administração do pastor: crie acessos, mude o perfil, redefina senhas ou desative. <strong>Pastor</strong> = acesso total · <strong>Tesoureira</strong> = lançar e relatórios · <strong>Conselho</strong> = somente relatórios. Trocar senha ou perfil derruba as sessões abertas daquele usuário.</p>
+      <p id="usuarios-status" class="muted" role="status">Carregando…</p>
+      <ul id="usuarios-lista" class="lista usuarios-lista"></ul>
+      <form id="usuario-form" autocomplete="off">
+        <h3 id="usuario-form-titulo">Novo usuário</h3>
+        <label>Nome <input id="usuario-nome" maxlength="80" placeholder="Nome da pessoa" autocomplete="off"></label>
+        <label>Login <input id="usuario-login" maxlength="30" placeholder="ex.: maria.tesouraria" autocapitalize="none" autocomplete="off">
+          <small class="muted">Letras minúsculas, números, ponto, hífen ou sublinhado (3 a 30).</small></label>
+        <label>Perfil
+          <select id="usuario-papel">
+            <option value="tesoureira">Tesoureira — lançar e relatórios</option>
+            <option value="conselho">Conselho — somente relatórios</option>
+            <option value="pastor">Pastor — acesso total e administração</option>
+          </select></label>
+        <label id="usuario-senha-rotulo">Senha <input id="usuario-senha" type="password" maxlength="128" autocomplete="new-password">
+          <small class="muted" id="usuario-senha-ajuda">Mínimo de 8 caracteres, com letras e números.</small></label>
+        <label class="salvar-acesso"><input id="usuario-ativo" type="checkbox" checked> <span>Acesso ativo<small>Desmarcado = a pessoa não consegue entrar, sem apagar o cadastro.</small></span></label>
+        <label>Sua senha atual de pastor <input id="usuario-senha-atual" type="password" autocomplete="current-password">
+          <small class="muted">Confirmação obrigatória a cada criação, alteração ou exclusão.</small></label>
+        <div class="usuarios-acoes">
+          <button id="usuario-salvar" class="primario" type="submit">Salvar usuário</button>
+          <button id="usuario-novo" class="secundario" type="button">Novo</button>
+          <button id="usuario-excluir" class="secundario perigo-texto" type="button" hidden>Excluir</button>
+        </div>
+        <p id="usuario-resultado" role="status"></p>
+      </form>
+    </div>
+  </section>
+
   <section id="mais" hidden>
     <div class="cartao"><div class="cabecalho-cartao"><h2>Mais</h2><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
       <p id="mais-quem" class="muted"></p>
-      <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 31</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
+      <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 32</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
       <button type="button" id="mais-saldo-abertura" class="atalho-destaque atalho-mais" data-atalho="saldo-abertura" hidden><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-saldo"/></svg></span><span><strong>Saldo 2026 — abertura de 2027</strong><small>Só pastor · preparado para a virada do ano (01/01/2027)</small></span><span aria-hidden="true">›</span></button>
+      <button type="button" id="mais-usuarios" class="atalho-destaque atalho-mais" data-atalho="usuarios" hidden><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-membros"/></svg></span><span><strong>Usuários e senhas</strong><small>Só pastor · criar, alterar perfil, redefinir senha, desativar</small></span><span aria-hidden="true">›</span></button>
       <div id="mais-atalhos" class="atalhos">
         <button type="button" data-atalho="lancar"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-lancar"/></svg></span><strong>Lançar vários</strong><small>Várias entradas ou saídas de uma vez</small></button>
         <button type="button" data-atalho="receitas"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-receitas"/></svg></span><strong>Receitas</strong><small>Dízimos, ofertas e entradas</small></button>
@@ -570,6 +604,6 @@
   <button data-tela="recibos" id="nav-recibos"><span class="icone" aria-hidden="true"><svg><use href="#i-recibos"/></svg></span>Recibos</button>
   <button data-tela="relatorios" id="nav-relatorios"><span class="icone" aria-hidden="true"><svg><use href="#i-relatorios"/></svg></span>Relatórios</button>
 </nav>
-<script src="app.js?v=20261225-tesouraria2-31"></script>
+<script src="app.js?v=20261225-tesouraria2-32"></script>
 </body>
 </html>

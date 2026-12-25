@@ -851,3 +851,14 @@ span.barra-rec{background:linear-gradient(90deg,#56ccf2,#1565d8)}
 :focus-visible{outline:3px solid #c9a24b;outline-offset:2px;border-radius:8px}
 .botao-mini,.pequeno,.voltar{min-height:44px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* Atualização 32 — administração de usuários (só pastor) */
+.usuarios-lista{list-style:none;padding:0;margin:14px 0;display:grid;gap:10px}
+.usuario-item{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid #0e4d6426;border-radius:16px}
+:root[data-tema=escuro] .usuario-item{border-color:#ffffff22}
+.usuario-info{flex:1;min-width:0}.usuario-info strong{display:block}
+.usuario-info small{opacity:.75;overflow-wrap:anywhere}
+.usuario-inativo{opacity:.55}
+.usuarios-acoes{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.usuarios-acoes button{min-height:52px;flex:1 1 140px}
+.perigo-texto{color:#b3261e!important}

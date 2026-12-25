@@ -1412,7 +1412,7 @@ async function api(acao, extra = {}) {
   if (!j.ok) throw new Error(j.erro || 'Erro no servidor.'); // inclui erros da trava de escrita
   return j.dados;
 }
-const TELAS = ['painel', 'receitas', 'despesas', 'recibos', 'lancar', 'relatorios', 'dizimos', 'mais', 'lancamentos', 'recibos', 'membros', 'compromissos', 'importar', 'logs', 'historico', 'saldo-abertura'];
+const TELAS = ['painel', 'receitas', 'despesas', 'recibos', 'lancar', 'relatorios', 'dizimos', 'mais', 'lancamentos', 'recibos', 'membros', 'compromissos', 'importar', 'logs', 'historico', 'saldo-abertura', 'usuarios'];
 const TELAS_CONSELHO = ['relatorios', 'historico', 'mais']; // conselho: só relatórios (incl. Histórico 2026) + sair em Mais
 let filtroTipoLancamentos = '';
 function mostrar(tela) {
@@ -1421,9 +1421,10 @@ function mostrar(tela) {
   }
   if (ehConselho() && !TELAS_CONSELHO.includes(tela)) tela = 'relatorios';
   if (tela === 'saldo-abertura' && papel !== 'pastor' && !modoVisitante) tela = 'mais'; // abertura: pastor; visitante só conhece
+  if (tela === 'usuarios' && papel !== 'pastor') tela = 'mais'; // administração: só pastor (visitante não)
   TELAS.forEach(t => { $(t).hidden = t !== tela; });
   document.querySelectorAll('.barra [data-tela]').forEach(b => {
-    const ativa = b.dataset.tela === tela || (b.dataset.tela === 'painel' && ['lancar','lancamentos','membros','compromissos','importar','logs','historico','saldo-abertura','mais','dizimos'].includes(tela));
+    const ativa = b.dataset.tela === tela || (b.dataset.tela === 'painel' && ['lancar','lancamentos','membros','compromissos','importar','logs','historico','saldo-abertura','usuarios','mais','dizimos'].includes(tela));
     b.classList.toggle('ativo', ativa);
   });
   window.scrollTo({ top: 0 });
@@ -1439,6 +1440,7 @@ function mostrar(tela) {
     if (tela === 'compromissos') carregarCompromissos().then(() => { if ($('comp-editor').hidden) abrirEditorCompromisso(null, true); }).catch(() => {});
     if (tela === 'logs') carregarLogs().catch(() => {});
     if (tela === 'saldo-abertura') carregarSaldoAbertura().catch(() => {});
+    if (tela === 'usuarios') carregarUsuarios().catch(() => {});
   }
   aplicarRestricoesVisitante();
 }
@@ -1863,6 +1865,7 @@ async function carregar() {
     $('mais-quem').textContent = (nomeUsuario || 'Conselho IPVP') + ' · somente relatórios';
     $('mais-atalhos').hidden = true; $('mais-conselho').hidden = false;
     $('mais-saldo-abertura').hidden = true; // abertura: só pastor (histórico continua visível)
+    if ($('mais-usuarios')) $('mais-usuarios').hidden = true; // administração: só pastor
     ['nav-painel','nav-receitas','nav-despesas','nav-recibos'].forEach(id => { $(id).hidden = true; }); $('nav-relatorios').hidden = false; if ($('sair-relatorios')) $('sair-relatorios').hidden = false;
     document.querySelector('.barra').classList.add('barra-conselho');
     renderizar(); mostrar('relatorios');
@@ -1875,6 +1878,7 @@ async function carregar() {
   $('mais-quem').textContent = modoVisitante ? 'Visitante · somente conhecer o aplicativo' : p.nome + ' · pode lançar (escrita ' + (p.escritaAtivada ? 'ativada' : 'desativada nesta fase') + ')';
   $('mais-atalhos').hidden = false; $('mais-conselho').hidden = true;
   $('mais-saldo-abertura').hidden = papel !== 'pastor' && !modoVisitante; // pastor usa; visitante só conhece
+  if ($('mais-usuarios')) $('mais-usuarios').hidden = papel !== 'pastor' || modoVisitante; // administração: só pastor
   ['nav-painel','nav-receitas','nav-despesas','nav-recibos'].forEach(id => { $(id).hidden = false; }); $('nav-relatorios').hidden = false; if ($('sair-relatorios')) $('sair-relatorios').hidden = true;
   document.querySelector('.barra').classList.remove('barra-conselho');
   $('lancar-aviso').hidden = !modoVisitante && !!p.escritaAtivada;
@@ -3631,11 +3635,108 @@ $('saldo-form').onsubmit = async ev => {
   }
 };
 
+
+/* ---------------- Usuários e senhas (administração, só pastor) ----------------
+   Criar/alterar login, nome, perfil, senha e ativo. O servidor exige o
+   papel pastor E a senha atual a cada alteração; trocar senha/perfil ou
+   desativar derruba as sessões daquele usuário (versaoAuth no backend). */
+const ROTULOS_PAPEL = { pastor:'Pastor · acesso total', tesoureira:'Tesoureira · lançar e relatórios', conselho:'Conselho · somente relatórios' };
+let usuariosAdmin = [], usuarioEditandoOriginal = '';
+function renderizarUsuarios() {
+  const lista = $('usuarios-lista'); if (!lista) return;
+  lista.innerHTML = usuariosAdmin.map(u =>
+    '<li class="usuario-item' + (u.ativo ? '' : ' usuario-inativo') + '">' +
+    '<span class="usuario-info"><strong>' + esc(u.nome) + (u.ehVoce ? ' (você)' : '') + '</strong>' +
+    '<small>' + esc(u.usuario) + ' · ' + esc(ROTULOS_PAPEL[u.papel] || u.papel) +
+    (u.ativo ? '' : ' · DESATIVADO') + (u.temSenha ? '' : ' · sem senha') + '</small></span>' +
+    '<button type="button" class="secundario pequeno" data-editar-usuario="' + esc(u.usuario) + '">Editar</button></li>'
+  ).join('') || '<li class="muted">Nenhum usuário.</li>';
+  lista.querySelectorAll('[data-editar-usuario]').forEach(b =>
+    b.onclick = () => editarUsuario(b.dataset.editarUsuario));
+}
+async function carregarUsuarios() {
+  if (papel !== 'pastor' || modoVisitante) return;
+  $('usuarios-status').textContent = 'Carregando…';
+  try {
+    const d = await api('usuarios-listar');
+    usuariosAdmin = d.itens || [];
+    $('usuarios-status').textContent = usuariosAdmin.length + ' usuário(s). Toque em Editar ou crie um novo abaixo.';
+    renderizarUsuarios();
+  } catch (e) { $('usuarios-status').textContent = e.message; }
+}
+function limparFormularioUsuario() {
+  usuarioEditandoOriginal = '';
+  $('usuario-form-titulo').textContent = 'Novo usuário';
+  $('usuario-nome').value = ''; $('usuario-login').value = '';
+  $('usuario-papel').value = 'tesoureira'; $('usuario-senha').value = '';
+  $('usuario-ativo').checked = true; $('usuario-senha-atual').value = '';
+  $('usuario-senha-ajuda').textContent = 'Mínimo de 8 caracteres, com letras e números.';
+  $('usuario-excluir').hidden = true; $('usuario-resultado').textContent = '';
+}
+function editarUsuario(login) {
+  const u = usuariosAdmin.find(x => x.usuario === login); if (!u) return;
+  usuarioEditandoOriginal = u.usuario;
+  $('usuario-form-titulo').textContent = 'Editar: ' + u.nome;
+  $('usuario-nome').value = u.nome; $('usuario-login').value = u.usuario;
+  $('usuario-papel').value = u.papel; $('usuario-senha').value = '';
+  $('usuario-ativo').checked = !!u.ativo; $('usuario-senha-atual').value = '';
+  $('usuario-senha-ajuda').textContent = 'Deixe em branco para manter a senha atual. Preencha só para redefinir (mínimo de 8, com letras e números).';
+  $('usuario-excluir').hidden = !!u.ehVoce;
+  $('usuario-resultado').textContent = u.ehVoce
+    ? 'Este é o seu acesso: dá para mudar nome e senha (trocar a senha pede login de novo), mas não rebaixar, desativar nem excluir.'
+    : '';
+  $('usuario-form').scrollIntoView({ behavior:'smooth', block:'start' });
+}
+if ($('usuario-novo')) $('usuario-novo').onclick = limparFormularioUsuario;
+if ($('usuario-form')) $('usuario-form').onsubmit = async ev => {
+  ev.preventDefault();
+  if (papel !== 'pastor' || modoVisitante) return;
+  const dados = { usuarioOriginal: usuarioEditandoOriginal,
+    usuario: $('usuario-login').value.trim().toLowerCase(),
+    nome: $('usuario-nome').value.trim(), papel: $('usuario-papel').value,
+    ativo: $('usuario-ativo').checked, senhaNova: $('usuario-senha').value,
+    senhaAtual: $('usuario-senha-atual').value };
+  if (!dados.senhaAtual) { $('usuario-resultado').textContent = 'Confirme com a sua senha atual de pastor.'; return; }
+  $('usuario-salvar').disabled = true;
+  try {
+    const d = await api('usuario-salvar', dados);
+    usuariosAdmin = d.itens || usuariosAdmin; renderizarUsuarios();
+    $('usuario-senha').value = ''; $('usuario-senha-atual').value = '';
+    if (d.relogar) {
+      $('usuario-resultado').textContent = 'Sua senha foi trocada. Entre novamente com a senha nova.';
+      apagarAcessoSalvo(); token = ''; papel = '';
+      setTimeout(() => location.reload(), 1200); return;
+    }
+    usuarioEditandoOriginal = d.usuario;
+    $('usuario-form-titulo').textContent = 'Editar: ' + d.nome;
+    $('usuario-excluir').hidden = d.usuario === (usuariosAdmin.find(u => u.ehVoce) || {}).usuario;
+    $('usuario-resultado').textContent = 'Usuário salvo: ' + d.usuario + ' · ' + (ROTULOS_PAPEL[d.papel] || d.papel) + (d.ativo ? ' · ativo.' : ' · desativado.');
+    mostrarToast('Usuário salvo.');
+  } catch (e) { $('usuario-resultado').textContent = e.message; }
+  finally { $('usuario-salvar').disabled = false; }
+};
+if ($('usuario-excluir')) $('usuario-excluir').onclick = async () => {
+  if (papel !== 'pastor' || modoVisitante || !usuarioEditandoOriginal) return;
+  const senhaAtual = $('usuario-senha-atual').value;
+  if (!senhaAtual) { $('usuario-resultado').textContent = 'Confirme com a sua senha atual de pastor para excluir.'; return; }
+  const ok = await confirmarAcao('Excluir usuário',
+    'Excluir o acesso "' + usuarioEditandoOriginal + '"? A pessoa não conseguirá mais entrar. Para só bloquear por um tempo, desmarque "Acesso ativo" e salve.',
+    'Excluir', true);
+  if (!ok) return;
+  try {
+    const d = await api('usuario-excluir', { usuario: usuarioEditandoOriginal, senhaAtual });
+    usuariosAdmin = d.itens || usuariosAdmin; renderizarUsuarios();
+    limparFormularioUsuario();
+    $('usuario-resultado').textContent = 'Usuário excluído.';
+    mostrarToast('Usuário excluído.');
+  } catch (e) { $('usuario-resultado').textContent = e.message; }
+};
+
 /* ---------------- Atualização do aplicativo (PWA) ----------------
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20261225-tesouraria2-31';
+const VERSAO_APP = '20261225-tesouraria2-32';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });
