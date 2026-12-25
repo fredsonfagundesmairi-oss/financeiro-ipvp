@@ -41,6 +41,12 @@ var PLANILHA_ID = '1Bl9KU7zMe-0s3HenKtpX3Um03e5w0im__hKtQFeKOMM'; // Tesouraria 
 var PLANILHA_ORIGINAL_ID = '1RxiCKGXxcSVdagGPx53-q8uklDw0ZOq2ZOvCV9w23zc';
 var ESCRITA_NA_ORIGINAL_AUTORIZADA = false; // TRAVA 2: escrita na original exige esta segunda trava
 var PASTA_COMPROVANTES = 'Tesouraria IPVP 2.0 — Comprovantes';
+var PASTA_DOCUMENTOS = 'Tesouraria IPVP 2.0 — Documentos';
+var ABA_DOCUMENTOS = 'Documentos';
+var CABECALHO_DOCUMENTOS = ['ID','Tipo','MesRef','DataRef','Nome','Mime','DriveId','Url','VinculoTipo','VinculoId','Origem','Hash','Tamanho','CriadoEm','Usuario','Status','Descricao','Categoria'];
+var CATEGORIAS_DOCUMENTO = ['despesas','entradas','recibos','extratos'];
+var TIPOS_DOCUMENTO = ['extrato','recibo-criado','recibo-importado','comprovante','nota'];
+var DOCUMENTO_MAX_BYTES = 15 * 1024 * 1024;
 var COMPROVANTE_MAX_BYTES = 10 * 1024 * 1024;
 var COMPROVANTE_MIMES = ['image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/webp', 'image/heic', 'image/heif', 'application/pdf'];
 function planilha_() {
@@ -98,7 +104,7 @@ function doPost(e) {
       // Conselho: somente painel e relatórios (totais/gráficos).
       // Histórico 2026 é relatório: conselho, tesoureira e pastor podem ver.
       case 'painel':       return json_({ ok: true, dados: painel_(sessao) });
-      case 'relatorios':   return json_({ ok: true, dados: relatorios_() });
+      case 'relatorios':   return json_({ ok: true, dados: relatorios_(req) });
       case 'sincronizar-ano': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: sincronizarAno_(sessao) });
       case 'historico-2026': return json_({ ok: true, dados: historico2026_() });
       case 'relatorio-email': return json_({ ok: true, dados: relatorioEmail_(sessao, req) });
@@ -117,6 +123,12 @@ function doPost(e) {
       case 'recibo-salvar': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: reciboSalvar_(sessao, req.recibo || {}) });
       case 'recibo-excluir': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: reciboExcluir_(sessao, req.id) });
       case 'comprovante-upload': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: comprovanteUpload_(sessao, req) });
+      // Documentos/Anexos: extrato/recibo/comprovante podem ter nome de
+      // dizimista — Conselho NÃO acessa (só relatórios agregados).
+      case 'documentos': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: documentos_(req) });
+      case 'documento-baixar': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: documentoBaixar_(req.id) });
+      case 'documento-upload': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: documentoUpload_(sessao, req) });
+      case 'extrato-hashes': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: extratoHashes_() });
       case 'membros': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: { membros: membros_() } });
       case 'membro-salvar': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: membroSalvar_(sessao, req.nome) });
       case 'compromisso-salvar': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: compromissoSalvar_(sessao, req.compromisso || {}) });
@@ -276,17 +288,41 @@ function idSaida_(v) {
   return (String(v).trim() !== '' && n > 0 && String(n) === String(v).trim()) ? n : v;
 }
 function proximoId_(nomeAba, colunaId) {
+  // Só a coluna de IDs (não a aba inteira): rápido mesmo com milhares de linhas.
+  var sheet = abaSheet_(nomeAba);
+  if (!sheet.getLastRow || !sheet.getRange(1,1,1,1).getValues) { // ambiente limitado (testes simulados)
+    var maiorAlt = 0;
+    aba_(nomeAba).slice(1).forEach(function (r) { var n = num_(r[colunaId]); if (n > maiorAlt) maiorAlt = n; });
+    return maiorAlt + 1;
+  }
+  var ultima = sheet.getLastRow();
+  if (ultima < 2) return 1;
   var maior = 0;
-  aba_(nomeAba).slice(1).forEach(function (r) { var n = num_(r[colunaId]); if (n > maior) maior = n; });
+  sheet.getRange(2, colunaId + 1, ultima - 1, 1).getValues().forEach(function (r) {
+    var n = num_(r[0]); if (n > maior) maior = n;
+  });
   return maior + 1;
 }
 // Localiza a linha (1-based na planilha) pelo ID; lança erro se não existir.
 function encontrarLinha_(nomeAba, colunaId, id, rotulo) {
   if (id === undefined || id === null || String(id).trim() === '') throw new Error('Informe o ID de ' + rotulo + '.');
-  var valores = aba_(nomeAba);
-  for (var i = 1; i < valores.length; i++) {
-    if (String(valores[i][colunaId]).trim() === String(id).trim()) {
-      return { linha: i + 1, valores: valores[i] };
+  var sheet = abaSheet_(nomeAba);
+  if (!sheet.getLastRow || !sheet.getRange(1,1,1,1).getValues) {
+    var valoresAlt = aba_(nomeAba);
+    for (var j = 1; j < valoresAlt.length; j++) {
+      if (String(valoresAlt[j][colunaId]).trim() === String(id).trim())
+        return { linha: j + 1, valores: valoresAlt[j] };
+    }
+    throw new Error(rotulo.charAt(0).toUpperCase() + rotulo.slice(1) + ' não encontrado (ID ' + id + ').');
+  }
+  var ultima = sheet.getLastRow();
+  if (ultima >= 2) {
+    var ids = sheet.getRange(2, colunaId + 1, ultima - 1, 1).getValues();
+    for (var i = 0; i < ids.length; i++) {
+      if (String(ids[i][0]).trim() === String(id).trim()) {
+        var largura = sheet.getLastColumn ? Math.max(sheet.getLastColumn(), colunaId + 1) : colunaId + 1;
+        return { linha: i + 2, valores: sheet.getRange(i + 2, 1, 1, largura).getValues()[0] };
+      }
     }
   }
   throw new Error(rotulo.charAt(0).toUpperCase() + rotulo.slice(1) + ' não encontrado (ID ' + id + ').');
@@ -653,13 +689,18 @@ function painel_(sessao) {
   return base;
 }
 
-function relatorios_() {
+function relatorios_(req) {
   var calc = obterCalculos_();
   var r = resumoDeMeses_(calc.agg);
   // Conselho/Fiscal: saídas lançamento a lançamento (data, categoria,
   // destino/descrição, valor). Entradas NÃO vão individuais aqui:
   // só os agregados por categoria acima, sem nome de dizimista.
-  var despesasDetalhadas = despesas_().slice().sort(function (a, b) {
+  var deMes = req && /^\d{4}-\d{2}$/.test(String(req.deMes || '')) ? String(req.deMes) : '';
+  var ateMes = req && /^\d{4}-\d{2}$/.test(String(req.ateMes || '')) ? String(req.ateMes) : '';
+  var despesasDetalhadas = despesas_().filter(function (x) {
+    var chave = mesChave_(x.data);
+    return (!deMes || chave >= deMes) && (!ateMes || chave <= ateMes);
+  }).sort(function (a, b) {
     var da = dataObj_(a.data), db = dataObj_(b.data);
     var dif = (da ? da.getTime() : 0) - (db ? db.getTime() : 0);
     return dif !== 0 ? dif : num_(a.id) - num_(b.id);
@@ -898,10 +939,17 @@ function lancamentos_(req) {
   var mesFiltro = /^\d{4}-\d{2}$/.test(String(req.mes || '')) ? String(req.mes) : '';
   var limite = Math.floor(num_(req.limite)) || 100;
   limite = Math.max(1, Math.min(5000, limite));
+  var deslocamento = Math.max(0, Math.floor(num_(req.deslocamento)) || 0);
   var itens = [];
   if (tipo !== 'despesa') itens = itens.concat(receitas_());
   if (tipo !== 'receita') itens = itens.concat(despesas_());
   if (mesFiltro) itens = itens.filter(function (x) { return mesChave_(x.data) === mesFiltro; });
+  var deISO = /^\d{4}-\d{2}-\d{2}$/.test(String(req.de || '')) ? String(req.de) : '';
+  var ateISO = /^\d{4}-\d{2}-\d{2}$/.test(String(req.ate || '')) ? String(req.ate) : '';
+  if (deISO || ateISO) itens = itens.filter(function (x) {
+    var iso = dataISO_(x.data);
+    return iso && (!deISO || iso >= deISO) && (!ateISO || iso <= ateISO);
+  });
   if (busca) {
     itens = itens.filter(function (x) {
       return normalizarTexto_(x.descricao + ' ' + x.categoria).indexOf(busca) >= 0;
@@ -912,21 +960,31 @@ function lancamentos_(req) {
     var dif = (db ? db.getTime() : 0) - (da ? da.getTime() : 0);
     return dif !== 0 ? dif : num_(b.id) - num_(a.id);
   });
-  var props = PropertiesService.getScriptProperties();
-  return { itens: itens.slice(0, limite).map(function (x) {
+  var totalItens = itens.length;
+  var propsMapa = {};
+  propsMapa = propsMapa_();
+  return { total: totalItens, deslocamento: deslocamento,
+    temMais: deslocamento + limite < totalItens,
+    itens: itens.slice(deslocamento, deslocamento + limite).map(function (x) {
     return {
       tipo: x.tipo, id: x.id, dataISO: dataISO_(x.data), data: data_(x.data),
       descricao: x.descricao, categoria: x.categoria, valor: x.valor,
       // Receita não tem coluna de comprovante: referência fica nas
       // Propriedades do Script e é mesclada aqui.
       comprovante: x.tipo === 'despesa' ? (x.comprovante || '')
-        : (props.getProperty('comp_receita_' + x.id) || ''),
-      compromissoId: x.tipo === 'despesa' ? (props.getProperty('compromisso_despesa_' + x.id) || '') : '',
+        : (propsMapa['comp_receita_' + x.id] || ''),
+      compromissoId: x.tipo === 'despesa' ? (propsMapa['compromisso_despesa_' + x.id] || '') : '',
       hashExtrato: x.hashExtrato || '',
       statusLote: x.statusLote || '', idLote: x.idLote || '',
       usuario: x.usuario || ''
     };
   }) };
+}
+function extratoHashes_() {
+  var hashes = [];
+  aba_('Receitas').slice(1).forEach(function (r) { if (r[5]) hashes.push(String(r[5]).trim()); });
+  aba_('Despesas').slice(1).forEach(function (r) { if (r[7]) hashes.push(String(r[7]).trim()); });
+  return { hashes: hashes, total: hashes.length };
 }
 
 function validarLancamento_(lan) {
@@ -957,33 +1015,63 @@ function validarLancamento_(lan) {
  * Comprovante (URL): despesa grava na coluna; receita guarda referência
  * nas Propriedades do Script (sem coluna própria).
  */
-function lancarUm_(sessao, lan, coletorDeltas) {
+function lancarUm_(sessao, lan, coletorDeltas, loteCtx) {
     var v = validarLancamento_(lan);
     var chave = String(lan.chave || '');
     if (!chave) throw new Error('Chave do lançamento ausente.');
     // Trava contra duplicidade: mesma chave nunca grava duas vezes.
     var props = PropertiesService.getScriptProperties();
     var chaveProp = 'lanc_' + hash_(chave);
-    if (props.getProperty(chaveProp)) throw new Error('Este lançamento já foi gravado (duplicidade evitada).');
+    var jaGravada = loteCtx ? (loteCtx.propsMapa[chaveProp] || loteCtx.chavesNovas[chaveProp] ||
+                               (loteCtx.semMapa ? props.getProperty(chaveProp) : ''))
+                            : props.getProperty(chaveProp);
+    if (jaGravada) throw new Error('Este lançamento já foi gravado (duplicidade evitada).');
 
     var ss = planilha_(), id;
     var comprovante = String(lan.comprovante || '').trim();
     if (v.tipo === 'receita') {
-      id = proximoId_('Receitas', 4);
-      ss.getSheetByName('Receitas').appendRow([v.data, v.descricao, v.categoria, v.valor, id, '', '', '']);
-      if (comprovante) props.setProperty('comp_receita_' + id, comprovante);
+      id = loteCtx ? loteCtx.proximoReceita++ : proximoId_('Receitas', 4);
+      var linhaRec = [v.data, v.descricao, v.categoria, v.valor, id, '', '', ''];
+      if (loteCtx) loteCtx.linhasReceitas.push(linhaRec);
+      else ss.getSheetByName('Receitas').appendRow(linhaRec);
+      if (comprovante) {
+        if (loteCtx) loteCtx.propsNovas['comp_receita_' + id] = comprovante;
+        else props.setProperty('comp_receita_' + id, comprovante);
+      }
     } else {
-      id = proximoId_('Despesas', 4);
-      ss.getSheetByName('Despesas').appendRow([v.data, v.categoria, v.descricao, v.valor, id, comprovante, sessao.nome, '']);
+      id = loteCtx ? loteCtx.proximoDespesa++ : proximoId_('Despesas', 4);
+      var linhaDes = [v.data, v.categoria, v.descricao, v.valor, id, comprovante, sessao.nome, ''];
+      if (loteCtx) loteCtx.linhasDespesas.push(linhaDes);
+      else ss.getSheetByName('Despesas').appendRow(linhaDes);
       // Vínculo com compromisso fixo/parcelado: sem coluna própria, fica
       // nas Propriedades do Script (como o comprovante de receita).
-      if (lan.compromissoId !== undefined && String(lan.compromissoId).trim() !== '')
-        props.setProperty('compromisso_despesa_' + id, String(lan.compromissoId).trim());
+      if (lan.compromissoId !== undefined && String(lan.compromissoId).trim() !== '') {
+        if (loteCtx) loteCtx.propsNovas['compromisso_despesa_' + id] = String(lan.compromissoId).trim();
+        else props.setProperty('compromisso_despesa_' + id, String(lan.compromissoId).trim());
+      }
     }
-    props.setProperty(chaveProp, String(id));
+    if (loteCtx) { loteCtx.chavesNovas[chaveProp] = String(id); loteCtx.propsNovas[chaveProp] = String(id); }
+    else props.setProperty(chaveProp, String(id));
     var delta = { tipo: v.tipo, data: v.data, categoria: v.categoria, descricao: v.descricao, id: id, valorDelta: v.valor, qtdDelta: 1 };
     if (coletorDeltas) coletorDeltas.push(delta); else aplicarDeltasCache_([delta]);
     return { id: id, tipo: v.tipo, categoria: v.categoria, descricao: v.descricao, valor: v.valor };
+}
+function gravarLinhasEmBloco_(nomeAba, linhas) {
+  if (!linhas.length) return;
+  var sheet = abaSheet_(nomeAba);
+  if (!sheet.getLastRow) { linhas.forEach(function (l) { sheet.appendRow(l); }); return; }
+  var inicio = sheet.getLastRow() + 1;
+  sheet.getRange(inicio, 1, linhas.length, linhas[0].length).setValues(linhas);
+}
+function propsMapa_() {
+  try {
+    var props = PropertiesService.getScriptProperties();
+    if (props.getProperties) return props.getProperties() || {};
+    var mapa = {};
+    (props.getKeys ? props.getKeys() : []).forEach(function (k) { mapa[k] = props.getProperty(k); });
+    return mapa;
+  } catch (e) {}
+  return {};
 }
 function lancar_(sessao, lan) {
   return escrita_(sessao, 'Lançamento ' + (lan.tipo || ''), function () {
@@ -1000,15 +1088,29 @@ function lancarLote_(sessao, lancamentos) {
   if (lancamentos.length > 200) throw new Error('Muitas linhas de uma vez (máximo 200).');
   return escrita_(sessao, 'Lançamentos em lote', function () {
     var resultados = [], gravados = 0, deltas = [];
+    // Em bloco: IDs calculados uma vez, linhas gravadas com um setValues
+    // por aba e propriedades de uma vez — lote grande não trava.
+    var propsMapa = {};
+    propsMapa = propsMapa_();
+    var loteCtx = { proximoReceita: proximoId_('Receitas', 4), proximoDespesa: proximoId_('Despesas', 4),
+      linhasReceitas: [], linhasDespesas: [], propsMapa: propsMapa, propsNovas: {}, chavesNovas: {},
+      semMapa: !Object.keys(propsMapa).length };
     lancamentos.forEach(function (lan, i) {
       try {
-        var r = lancarUm_(sessao, lan || {}, deltas);
+        var r = lancarUm_(sessao, lan || {}, deltas, loteCtx);
         gravados++;
         resultados.push({ indice: i, ok: true, id: r.id, tipo: r.tipo });
       } catch (e) {
         resultados.push({ indice: i, ok: false, erro: String(e.message || e) });
       }
     });
+    gravarLinhasEmBloco_('Receitas', loteCtx.linhasReceitas);
+    gravarLinhasEmBloco_('Despesas', loteCtx.linhasDespesas);
+    if (Object.keys(loteCtx.propsNovas).length) {
+      var propsLote = PropertiesService.getScriptProperties();
+      if (propsLote.setProperties) propsLote.setProperties(loteCtx.propsNovas);
+      else Object.keys(loteCtx.propsNovas).forEach(function (k) { propsLote.setProperty(k, loteCtx.propsNovas[k]); });
+    }
     aplicarDeltasCache_(deltas);
     return { dados: { gravados: gravados, resultados: resultados },
       detalhes: gravados + ' de ' + lancamentos.length + ' linha(s) gravada(s)' };
@@ -1065,6 +1167,8 @@ function lancamentoExcluir_(sessao, tipo, id) {
     var descricao = tipo === 'receita' ? achado.valores[1] : achado.valores[2];
     var antigoEx = { data: achado.valores[0], categoria: String(tipo === 'receita' ? achado.valores[2] : achado.valores[1] || ''), valor: num_(achado.valores[3]) };
     abaSheet_(nomeAba).deleteRow(achado.linha);
+    // O comprovante arquivado NÃO é apagado (é prova); só marca o vínculo.
+    marcarVinculoDocumentoExcluido_(tipo, String(id));
     aplicarDeltasCache_([{ tipo: tipo, data: antigoEx.data, categoria: antigoEx.categoria, id: id, valorDelta: -antigoEx.valor, qtdDelta: -1 }]);
     if (tipo === 'receita') PropertiesService.getScriptProperties().deleteProperty('comp_receita_' + id);
     if (tipo === 'despesa') PropertiesService.getScriptProperties().deleteProperty('compromisso_despesa_' + id);
@@ -1095,22 +1199,298 @@ function comprovanteUpload_(sessao, req) {
       vinculo = encontrarLinha_(tipo === 'receita' ? 'Receitas' : 'Despesas', 4, req.id, 'lançamento');
     }
 
-    var bytes;
-    try { bytes = Utilities.base64Decode(base64); }
-    catch (e) { throw new Error('Arquivo inválido (base64).'); }
-    var pastas = DriveApp.getFoldersByName(PASTA_COMPROVANTES);
-    var pasta = pastas.hasNext() ? pastas.next() : DriveApp.createFolder(PASTA_COMPROVANTES);
-    var arquivo = pasta.createFile(Utilities.newBlob(bytes, mime, nome));
-    var url = arquivo.getUrl();
+    var dataRef = req.dataRef ? dataObj_(req.dataRef) : (vinculo ? dataObj_(vinculo.valores[0]) : null);
+    var tipoDocumento = TIPOS_DOCUMENTO.indexOf(String(req.tipoDocumento || '')) >= 0
+      ? String(req.tipoDocumento) : 'comprovante';
+    var documento = arquivarDocumento_(sessao, {
+      tipoDocumento: tipoDocumento, nome: nome, mime: mime, base64: base64,
+      mesRef: req.mesRef || (dataRef ? mesChave_(dataRef) : ''),
+      dataRef: dataRef ? dataISO_(dataRef) : '',
+      origem: req.origem || 'comprovante-lancamento',
+      vinculoTipo: tipo || '', vinculoId: vinculo ? String(req.id) : '',
+      descricao: String(req.descricao || '').trim() ||
+        (vinculo ? 'Comprovante de ' + tipo + ' ID ' + req.id : 'Comprovante')
+    });
+    var url = documento.url;
 
     if (vinculo && tipo === 'despesa') {
       gravarCelula_(abaSheet_('Despesas'), vinculo.linha, 5, url);
     } else if (vinculo && tipo === 'receita') {
       PropertiesService.getScriptProperties().setProperty('comp_receita_' + req.id, url);
     }
-    return { dados: { url: url, arquivoId: arquivo.getId(), nome: nome },
-      detalhes: nome + (vinculo ? ' · vinculado a ' + tipo + ' ID ' + req.id : ' · sem vínculo') };
+    return { dados: { url: url, arquivoId: documento.driveId, nome: nome, documento: documento },
+      detalhes: nome + (vinculo ? ' · vinculado a ' + tipo + ' ID ' + req.id : ' · sem vínculo') +
+        ' · arquivado em ' + documento.mesRef };
   });
+}
+
+
+// ---------- Documentos / Anexos (arquivo de provas por mês) ----------
+// Extratos importados, recibos criados/importados, notas e comprovantes
+// ficam catalogados na aba Documentos e os arquivos no Drive, em pastas
+// Ano/Mês/Tipo. Assim nada se perde ao longo do ano e, em Relatórios,
+// dá para buscar por mês/tipo e imprimir/exportar um ou todos do mês.
+// Conselho não acessa: documento pode conter nome de dizimista.
+var NOMES_MESES_DOC = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+var ROTULOS_DOCUMENTO = { 'extrato': 'Extratos', 'recibo-criado': 'Recibos criados',
+  'recibo-importado': 'Recibos importados', 'comprovante': 'Comprovantes', 'nota': 'Notas' };
+function categoriaDocumento_(doc) {
+  if (CATEGORIAS_DOCUMENTO.indexOf(String((doc && doc.categoria) || '')) >= 0) return String(doc.categoria);
+  var tipo = String((doc && doc.tipo) || (doc && doc.tipoDocumento) || '');
+  if (tipo === 'extrato') return 'extratos';
+  if (tipo.indexOf('recibo') === 0) return 'recibos';
+  if (String((doc && doc.vinculoTipo) || '') === 'receita') return 'entradas';
+  return 'despesas'; // comprovante/nota de despesa ou envio manual padrão
+}
+function mesRefValido_(v) {
+  var m = String(v || '').match(/^(\d{4})-(\d{2})$/);
+  return (m && Number(m[2]) >= 1 && Number(m[2]) <= 12) ? m[1] + '-' + m[2] : '';
+}
+function abaDocumentos_(criar) {
+  var ss = planilha_();
+  var aba = ss.getSheetByName(ABA_DOCUMENTOS);
+  if (!aba && criar && podeGravarCache_()) {
+    aba = ss.insertSheet(ABA_DOCUMENTOS);
+    aba.getRange(1, 1, 1, CABECALHO_DOCUMENTOS.length).setValues([CABECALHO_DOCUMENTOS]);
+    if (aba.setFrozenRows) aba.setFrozenRows(1);
+  }
+  return aba;
+}
+function linhasDocumentos_() {
+  var aba = abaDocumentos_(false);
+  if (!aba) return [];
+  return aba.getDataRange().getValues().slice(1).filter(function (r) { return r[0]; }).map(function (r) {
+    return { id: idSaida_(r[0]), tipo: String(r[1] || ''), mesRef: String(r[2] || ''),
+      dataRef: dataISO_(r[3]) || String(r[3] || ''), nome: String(r[4] || ''), mime: String(r[5] || ''),
+      driveId: String(r[6] || ''), url: String(r[7] || ''), vinculoTipo: String(r[8] || ''),
+      vinculoId: String(r[9] || ''), origem: String(r[10] || ''), hash: String(r[11] || ''),
+      tamanho: Math.floor(num_(r[12])), criadoEm: dataHora_(r[13]), usuario: String(r[14] || ''),
+      status: String(r[15] || 'ativo'), descricao: String(r[16] || ''),
+      categoria: categoriaDocumento_({ categoria: r[17], tipo: r[1], vinculoTipo: r[8] }) };
+  });
+}
+function pastaFilha_(pai, nome) {
+  var it = pai.getFoldersByName(nome);
+  return it.hasNext() ? it.next() : pai.createFolder(nome);
+}
+function pastaDocumento_(mesRef, tipo) {
+  var raizIt = DriveApp.getFoldersByName(PASTA_DOCUMENTOS);
+  var raiz = raizIt.hasNext() ? raizIt.next() : DriveApp.createFolder(PASTA_DOCUMENTOS);
+  var ano = mesRef.slice(0, 4), mes = Number(mesRef.slice(5, 7));
+  var pastaAno = pastaFilha_(raiz, ano);
+  var pastaMes = pastaFilha_(pastaAno, dois_(mes) + ' - ' + NOMES_MESES_DOC[mes - 1]);
+  return pastaFilha_(pastaMes, ROTULOS_DOCUMENTO[tipo] || 'Documentos');
+}
+function hashBytes_(bytes) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes)
+    .map(function (b) { return ('0' + (b & 0xff).toString(16)).slice(-2); }).join('');
+}
+function nomeArquivoSeguro_(nome, padrao) {
+  return String(nome || padrao || 'documento').replace(/[\\\/:*?"<>|]/g, '-').trim().slice(0, 140) || padrao || 'documento';
+}
+/* Arquiva um arquivo (base64) no Drive + catálogo. Mesmo conteúdo (hash)
+   não duplica: devolve o documento já arquivado. Chamado dentro de
+   escrita_ (trava de escrita já conferida por quem chama). */
+function arquivarDocumento_(sessao, doc) {
+  var tipo = TIPOS_DOCUMENTO.indexOf(String(doc.tipoDocumento || '')) >= 0 ? String(doc.tipoDocumento) : 'comprovante';
+  var mime = String(doc.mime || '').toLowerCase().trim();
+  var mimesOk = COMPROVANTE_MIMES.concat(['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+  if (mimesOk.indexOf(mime) < 0) throw new Error('Tipo de arquivo não permitido. Envie imagem, PDF ou XLSX de extrato.');
+  var base64 = String(doc.base64 || '').replace(/^data:[^;]+;base64,/, '').replace(/\s/g, '');
+  if (!base64 || !/^[A-Za-z0-9+/=]+$/.test(base64)) throw new Error('Arquivo inválido (base64).');
+  if (Math.floor(base64.length * 3 / 4) > DOCUMENTO_MAX_BYTES) throw new Error('Arquivo muito grande (limite de 15 MB).');
+  var bytes;
+  try { bytes = Utilities.base64Decode(base64); } catch (e) { throw new Error('Arquivo inválido (base64).'); }
+  var hash = hashBytes_(bytes);
+  var existentes = linhasDocumentos_();
+  for (var i = 0; i < existentes.length; i++) {
+    if (existentes[i].hash === hash && existentes[i].status !== 'excluido') {
+      var ja = existentes[i]; ja.jaArquivado = true; return ja;
+    }
+  }
+  var mesRef = mesRefValido_(doc.mesRef) || mesChave_(doc.dataRef) || mesChave_(new Date());
+  var nome = nomeArquivoSeguro_(doc.nome, tipo + '-' + mesRef);
+  var arquivo = pastaDocumento_(mesRef, tipo).createFile(Utilities.newBlob(bytes, mime, nome));
+  var aba = abaDocumentos_(true);
+  var id = proximoId_(ABA_DOCUMENTOS, 0);
+  var registro = { id: id, tipo: tipo, mesRef: mesRef, dataRef: doc.dataRef || '',
+    nome: nome, mime: mime, driveId: arquivo.getId(), url: arquivo.getUrl(),
+    vinculoTipo: String(doc.vinculoTipo || ''), vinculoId: String(doc.vinculoId || ''),
+    origem: String(doc.origem || ''), hash: hash, tamanho: bytes.length,
+    criadoEm: dataHora_(new Date()), usuario: sessao.nome, status: 'ativo',
+    descricao: String(doc.descricao || '').trim(), jaArquivado: false,
+    categoria: categoriaDocumento_(doc) };
+  aba.appendRow([id, tipo, mesRef, doc.dataRef ? dataObj_(doc.dataRef) || '' : '', nome, mime,
+    registro.driveId, registro.url, registro.vinculoTipo, registro.vinculoId, registro.origem,
+    hash, bytes.length, new Date(), sessao.nome, 'ativo', registro.descricao, registro.categoria]);
+  return registro;
+}
+function documentoUpload_(sessao, req) {
+  return escrita_(sessao, 'Documento arquivado', function () {
+    var tipo = TIPOS_DOCUMENTO.indexOf(String(req.tipoDocumento || '')) >= 0 ? String(req.tipoDocumento) : '';
+    if (!tipo || tipo === 'recibo-criado') throw new Error('Escolha o tipo do documento (extrato, recibo importado, nota ou comprovante).');
+    var documento = arquivarDocumento_(sessao, {
+      tipoDocumento: tipo, nome: req.nome, mime: req.mime, base64: req.base64,
+      mesRef: req.mesRef, dataRef: req.dataRef, origem: 'envio-manual',
+      categoria: req.categoria,
+      descricao: String(req.descricao || '').trim() });
+    return { dados: { documento: documento },
+      detalhes: documento.tipo + ' · ' + documento.nome + ' · ' + documento.mesRef +
+        (documento.jaArquivado ? ' · já estava arquivado' : '') };
+  });
+}
+/* Recibo criado: catálogo sem arquivo (o conteúdo vive na aba Recibos e
+   a folha é gerada na hora de imprimir/exportar). Editar atualiza a linha. */
+function catalogarReciboCriado_(sessao, reciboId, data, beneficiario, total) {
+  try {
+    var aba = abaDocumentos_(true); if (!aba) return;
+    var mesRef = mesChave_(data) || mesChave_(new Date());
+    var nome = 'Recibo nº ' + reciboId + ' — ' + beneficiario;
+    var descricao = 'Recibo criado no aplicativo · ' + beneficiario + ' · R$ ' + Number(total).toFixed(2);
+    var valores = aba.getDataRange().getValues();
+    for (var i = 1; i < valores.length; i++) {
+      if (String(valores[i][1]) === 'recibo-criado' && String(valores[i][9]) === String(reciboId)) {
+        gravarLinha_(aba, i + 1, [valores[i][0], 'recibo-criado', mesRef, data, nome, '', '', '',
+          'recibo', String(reciboId), 'recibo-criado', '', 0, valores[i][13] || new Date(),
+          sessao.nome, 'ativo', descricao, 'recibos']);
+        return;
+      }
+    }
+    aba.appendRow([proximoId_(ABA_DOCUMENTOS, 0), 'recibo-criado', mesRef, data, nome, '', '', '',
+      'recibo', String(reciboId), 'recibo-criado', '', 0, new Date(), sessao.nome, 'ativo', descricao, 'recibos']);
+  } catch (e) { /* catálogo nunca derruba o recibo já gravado */ }
+}
+function marcarDocumentoExcluido_(tipo, vinculoTipo, vinculoId) {
+  try {
+    var aba = abaDocumentos_(false); if (!aba) return;
+    var valores = aba.getDataRange().getValues();
+    for (var i = 1; i < valores.length; i++) {
+      if (String(valores[i][1]) === tipo && String(valores[i][8]) === vinculoTipo &&
+          String(valores[i][9]) === String(vinculoId)) gravarCelula_(aba, i + 1, 15, 'excluido');
+    }
+  } catch (e) {}
+}
+function marcarVinculoDocumentoExcluido_(vinculoTipo, vinculoId) {
+  try {
+    var aba = abaDocumentos_(false); if (!aba) return;
+    var valores = aba.getDataRange().getValues();
+    for (var i = 1; i < valores.length; i++) {
+      if (String(valores[i][8]) === vinculoTipo && String(valores[i][9]) === String(vinculoId) &&
+          String(valores[i][15] || 'ativo') === 'ativo')
+        gravarCelula_(aba, i + 1, 16, String(valores[i][16] || '') + ' (lançamento excluído; documento mantido como prova)');
+    }
+  } catch (e) {}
+}
+function driveIdDaUrl_(url) {
+  var m = String(url || '').match(/\/d\/([A-Za-z0-9_-]{10,})/) || String(url || '').match(/[?&]id=([A-Za-z0-9_-]{10,})/);
+  return m ? m[1] : '';
+}
+/* Documentos antigos (antes do catálogo): comprovantes já vinculados e
+   recibos já criados aparecem na busca sem precisar regravar nada. */
+function documentosLegados_(catalogados) {
+  var vistos = {};
+  catalogados.forEach(function (d) {
+    if (d.url) vistos['url:' + d.url] = true;
+    if (d.driveId) vistos['drive:' + d.driveId] = true;
+    vistos[d.tipo + '|' + d.vinculoTipo + '|' + d.vinculoId] = true;
+  });
+  var legados = [];
+  despesas_().forEach(function (x) {
+    if (!x.comprovante) return;
+    var driveId = driveIdDaUrl_(x.comprovante);
+    if (vistos['url:' + x.comprovante] || (driveId && vistos['drive:' + driveId]) ||
+        vistos['comprovante|despesa|' + x.id]) return;
+    legados.push({ id: 'legado-despesa-' + x.id, tipo: 'comprovante', mesRef: mesChave_(x.data),
+      dataRef: dataISO_(x.data), nome: 'Comprovante — ' + x.descricao, mime: '', driveId: driveId,
+      url: x.comprovante, vinculoTipo: 'despesa', vinculoId: String(x.id), origem: 'legado',
+      hash: '', tamanho: 0, criadoEm: '', usuario: x.usuario || '', status: 'ativo',
+      descricao: 'Comprovante de despesa · ' + x.categoria + ' · R$ ' + Number(x.valor).toFixed(2), categoria: 'despesas' });
+  });
+  var propsMapa = {};
+  propsMapa = propsMapa_();
+  receitas_().forEach(function (x) {
+    var url = propsMapa['comp_receita_' + x.id] || '';
+    if (!url) return;
+    var driveId = driveIdDaUrl_(url);
+    if (vistos['url:' + url] || (driveId && vistos['drive:' + driveId]) ||
+        vistos['comprovante|receita|' + x.id]) return;
+    legados.push({ id: 'legado-receita-' + x.id, tipo: 'comprovante', mesRef: mesChave_(x.data),
+      dataRef: dataISO_(x.data), nome: 'Comprovante — ' + x.descricao, mime: '', driveId: driveId,
+      url: url, vinculoTipo: 'receita', vinculoId: String(x.id), origem: 'legado',
+      hash: '', tamanho: 0, criadoEm: '', usuario: '', status: 'ativo',
+      descricao: 'Comprovante de receita · ' + x.categoria + ' · R$ ' + Number(x.valor).toFixed(2), categoria: 'entradas' });
+  });
+  recibos_().itens.forEach(function (r) {
+    if (vistos['recibo-criado|recibo|' + r.id]) return;
+    legados.push({ id: 'legado-recibo-' + r.id, tipo: 'recibo-criado',
+      mesRef: mesChave_(dataObj_(r.data)) || '', dataRef: dataISO_(dataObj_(r.data)),
+      nome: 'Recibo nº ' + r.id + ' — ' + r.beneficiario, mime: '', driveId: '', url: '',
+      vinculoTipo: 'recibo', vinculoId: String(r.id), origem: 'legado', hash: '', tamanho: 0,
+      criadoEm: '', usuario: r.usuario || '', status: 'ativo',
+      descricao: 'Recibo criado no aplicativo · ' + r.beneficiario + ' · R$ ' + Number(r.total).toFixed(2), categoria: 'recibos' });
+  });
+  return legados;
+}
+function todosDocumentos_() {
+  var catalogados = linhasDocumentos_().filter(function (d) { return d.status !== 'excluido'; });
+  return catalogados.concat(documentosLegados_(catalogados));
+}
+function documentos_(req) {
+  var mes = mesRefValido_(req.mes);
+  var ano = /^\d{4}$/.test(String(req.ano || '')) ? String(req.ano) : '';
+  var mesNumero = /^(0[1-9]|1[0-2])$/.test(String(req.mesNumero || '')) ? String(req.mesNumero) : '';
+  var categoria = CATEGORIAS_DOCUMENTO.indexOf(String(req.categoria || '')) >= 0 ? String(req.categoria) : '';
+  var tipo = TIPOS_DOCUMENTO.indexOf(String(req.tipo || '')) >= 0 ? String(req.tipo) : '';
+  var busca = normalizarTexto_(req.busca || '');
+  var limite = Math.max(1, Math.min(500, Math.floor(num_(req.limite)) || 200));
+  var deslocamento = Math.max(0, Math.floor(num_(req.deslocamento)) || 0);
+  var todos = todosDocumentos_();
+  var mesesMapa = {};
+  todos.forEach(function (d) { if (d.mesRef) mesesMapa[d.mesRef] = (mesesMapa[d.mesRef] || 0) + 1; });
+  var filtrados = todos.filter(function (d) {
+    if (mes && d.mesRef !== mes) return false;
+    if (ano && String(d.mesRef).slice(0, 4) !== ano) return false;
+    if (mesNumero && String(d.mesRef).slice(5, 7) !== mesNumero) return false;
+    if (categoria && categoriaDocumento_(d) !== categoria) return false;
+    if (tipo && d.tipo !== tipo) return false;
+    if (busca) {
+      var nomeMes = NOMES_MESES_DOC[Number(String(d.mesRef).slice(5, 7)) - 1] || '';
+      var alvo = normalizarTexto_(d.nome + ' ' + d.descricao + ' ' + d.tipo + ' ' +
+        nomeMes + ' ' + String(d.mesRef).slice(0, 4) + ' ' + d.mesRef + ' ' +
+        String(d.mesRef).slice(5, 7) + '/' + String(d.mesRef).slice(0, 4));
+      if (alvo.indexOf(busca) < 0) return false;
+    }
+    return true;
+  }).sort(function (a, b) {
+    var dif = String(b.mesRef).localeCompare(String(a.mesRef));
+    if (dif) return dif;
+    dif = String(b.dataRef).localeCompare(String(a.dataRef));
+    return dif || String(b.id).localeCompare(String(a.id));
+  });
+  return { itens: filtrados.slice(deslocamento, deslocamento + limite),
+    total: filtrados.length, deslocamento: deslocamento,
+    temMais: deslocamento + limite < filtrados.length,
+    meses: Object.keys(mesesMapa).sort().reverse().map(function (m) { return { mes: m, qtd: mesesMapa[m] }; }),
+    categorias: CATEGORIAS_DOCUMENTO.map(function (c) {
+      return { categoria: c, qtd: todos.filter(function (d) { return categoriaDocumento_(d) === c; }).length };
+    }) };
+}
+function documentoBaixar_(id) {
+  var doc = todosDocumentos_().filter(function (d) { return String(d.id) === String(id); })[0];
+  if (!doc) throw new Error('Documento não encontrado.');
+  if (doc.tipo === 'recibo-criado') {
+    var recibo = recibos_().itens.filter(function (r) { return String(r.id) === String(doc.vinculoId); })[0];
+    if (!recibo) throw new Error('Recibo deste documento não foi encontrado.');
+    return { documento: doc, recibo: recibo };
+  }
+  var driveId = doc.driveId || driveIdDaUrl_(doc.url);
+  if (!driveId) throw new Error('Este documento antigo não tem arquivo no Drive para baixar; abra pelo link.');
+  var arquivo = DriveApp.getFileById(driveId);
+  var blob = arquivo.getBlob();
+  var bytes = blob.getBytes();
+  if (bytes.length > DOCUMENTO_MAX_BYTES) throw new Error('Arquivo maior que 15 MB; abra pelo link do Drive.');
+  return { documento: doc, nome: arquivo.getName(), mime: blob.getContentType() || doc.mime,
+    base64: Utilities.base64Encode(bytes) };
 }
 
 // ---------- Recibos ----------
@@ -1233,6 +1613,9 @@ function reciboSalvar_(sessao, recibo) {
     }
     if (linha) gravarLinha_(sheet, linha, base);
     else sheet.appendRow(base);
+    // Recibo criado entra no catálogo de Documentos (mês da emissão),
+    // para imprimir/exportar junto com os demais documentos do mês.
+    catalogarReciboCriado_(sessao, id, data, beneficiario, total);
     return { dados: { id: idSaida_(id), total: total },
       detalhes: 'Recibo ID ' + id + ' · ' + beneficiario + ' · R$ ' + total.toFixed(2) };
   });
@@ -1244,6 +1627,7 @@ function reciboExcluir_(sessao, id) {
     var achado = encontrarLinha_('Recibos', mapa.id, id, 'recibo');
     var beneficiario = String(achado.valores[mapa.beneficiario] || '');
     abaSheet_('Recibos').deleteRow(achado.linha);
+    marcarDocumentoExcluido_('recibo-criado', 'recibo', String(id));
     return { dados: { id: idSaida_(id), excluido: true },
       detalhes: 'Recibo ID ' + id + ' · ' + beneficiario };
   });
@@ -1365,6 +1749,7 @@ function extratoImportar_(sessao, lote) {
     var sheetDespesas = abaSheet_('Despesas');
 
     var inseridos = 0, ignorados = 0, detalhes = [], deltasExtrato = [];
+    var linhasRecImp = [], linhasDesImp = [];
     itens.forEach(function (item) {
       var descricao = String((item && item.descricao) || '').trim();
       function ignorar(motivo) {
@@ -1390,18 +1775,35 @@ function extratoImportar_(sessao, lote) {
       if (hashes[hashItem]) return ignorar('duplicado');
       hashes[hashItem] = true;
       if (tipo === 'receita') {
-        sheetReceitas.appendRow([data, descricao, categoria, valor, proximoReceita++, hashItem, 'Importado', idLote]);
+        linhasRecImp.push([data, descricao, categoria, valor, proximoReceita++, hashItem, 'Importado', idLote]);
       } else {
-        sheetDespesas.appendRow([data, categoria, descricao, valor, proximoDespesa++, '', sessao.nome, hashItem]);
+        linhasDesImp.push([data, categoria, descricao, valor, proximoDespesa++, '', sessao.nome, hashItem]);
       }
       inseridos++;
       deltasExtrato.push({ tipo: tipo, data: data, categoria: categoria, descricao: descricao,
         id: tipo === 'receita' ? proximoReceita - 1 : proximoDespesa - 1, valorDelta: valor, qtdDelta: 1 });
       detalhes.push({ descricao: descricao, status: 'inserido' });
     });
+    gravarLinhasEmBloco_('Receitas', linhasRecImp);
+    gravarLinhasEmBloco_('Despesas', linhasDesImp);
     aplicarDeltasCache_(deltasExtrato);
-    return { dados: { idLote: idLote, inseridos: inseridos, ignorados: ignorados, detalhes: detalhes },
-      detalhes: 'Lote ' + idLote + ' · inseridos ' + inseridos + ' · ignorados ' + ignorados };
+    // Arquiva o arquivo do extrato como prova, catalogado pelo mês dos
+    // lançamentos (ou mês informado). Mesmo arquivo de novo não duplica.
+    var documento = null;
+    if (lote.arquivo && lote.arquivo.base64) {
+      var mesesItens = itens.map(function (x) { return mesChave_(x.data); }).filter(Boolean).sort();
+      documento = arquivarDocumento_(sessao, {
+        tipoDocumento: 'extrato', nome: lote.arquivo.nome, mime: lote.arquivo.mime,
+        base64: lote.arquivo.base64, mesRef: lote.mesRef || mesesItens[0] || '',
+        dataRef: lote.dataRef || '', origem: 'importacao-extrato',
+        vinculoTipo: 'lote', vinculoId: idLote,
+        descricao: 'Extrato importado · lote ' + idLote + ' · ' + inseridos + ' inserido(s), ' + ignorados + ' ignorado(s)'
+      });
+    }
+    return { dados: { idLote: idLote, inseridos: inseridos, ignorados: ignorados, detalhes: detalhes,
+        documento: documento },
+      detalhes: 'Lote ' + idLote + ' · inseridos ' + inseridos + ' · ignorados ' + ignorados +
+        (documento ? ' · extrato arquivado (' + documento.mesRef + ')' : '') };
   });
 }
 
