@@ -5,7 +5,7 @@
    Agora: instala e assume na hora (skipWaiting + clients.claim),
    navegação/HTML/JS/CSS são network-first (cache só como reserva
    offline) e a pré-carga ignora o cache HTTP do navegador. */
-const VERSAO='20261224-tesouraria2-22';
+const VERSAO='20261224-tesouraria2-23';
 const CASCA = ['./', 'index.html', 'styles.css?v=' + VERSAO, 'app.js?v=' + VERSAO,
   'manifest.webmanifest?v=' + VERSAO, 'logo-ipvp-branca.png',
   'icone-192.png?v=' + VERSAO, 'icone-512.png?v=' + VERSAO,

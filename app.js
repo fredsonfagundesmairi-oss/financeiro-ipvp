@@ -1017,7 +1017,7 @@ async function apiDemo(acao, extra = {}) {
       saldo: demoSoma(rec) - demoSoma(des), receitasMes: demoSoma(rec), despesasMes: demoSoma(des),
       ultimos: demo.lancamentos.slice().sort((a, b) => b.dataISO.localeCompare(a.dataISO)).slice(0, 8),
       escritaAtivada: true, ambiente: 'demonstração', graficos: demoGraficos(), resumo: demoResumo() };
-    case 'relatorios': return { receitas: demoPorCategoria('receita'), despesas: demoPorCategoria('despesa'), graficos: demoGraficos(), resumo: demoResumo() };
+    case 'relatorios': return { receitas: demoPorCategoria('receita'), despesas: demoPorCategoria('despesa'), despesasDetalhadas: des.slice().sort((a,b)=>a.dataISO.localeCompare(b.dataISO)).map(x=>({data:x.data,dataISO:x.dataISO,descricao:x.descricao,categoria:x.categoria,valor:x.valor})), graficos: demoGraficos(), resumo: demoResumo() };
     case 'relatorio-email': demoLog('Relatório enviado por e-mail (demonstração)', (extra.titulo||'')+' → '+(extra.destino||'')); return { enviado:true, destino:extra.destino, nomeArquivo:extra.nomeArquivo||'relatorio.pdf', demonstracao:true };
     case 'sincronizar-ano': demoExigir(); return { sincronizado: true, meses: 1, lancamentos: demo.lancamentos.length, duracaoMs: 120, atualizadoEm: new Date().toISOString(), resumo: demoResumo() };
     case 'dizimos': demoExigir(); return rec.filter(x => x.categoria === 'Dízimo')
@@ -1353,34 +1353,51 @@ function sincronizarCamposFiltroRelatorio(mesesRel) {
   }
 }
 ['rel-filtro-periodo','rel-ano','rel-mes','rel-de','rel-ate','rel-filtro-tipo','rel-filtro-categoria']
-  .forEach(id => { const el = $(id); if (el) el.onchange = () => renderizar(); });
+  .forEach(id => { const el = $(id); if (el) el.onchange = () => {
+    // Período/ano/mês refinam qualquer objetivo; tipo/categoria manuais
+    // transformam Conselho/PNOB em relatório comum conforme o filtro.
+    if ((id === 'rel-filtro-tipo' || id === 'rel-filtro-categoria') &&
+        (objetivoRelatorio === 'conselho' || objetivoRelatorio === 'pnob')) {
+      objetivoRelatorio = 'filtro';
+      document.querySelectorAll('[data-rel-preset]').forEach(x => x.classList.remove('ativo'));
+    }
+    renderizar();
+  }; });
+if ($('rel-formato-pnob')) $('rel-formato-pnob').onchange = () => renderizar();
 if ($('rel-filtro-limpar')) $('rel-filtro-limpar').onclick = () => {
   $('rel-filtro-periodo').value = 'ano';
   $('rel-filtro-tipo').value = '';
   $('rel-filtro-categoria').value = '';
   document.querySelectorAll('[data-rel-preset]').forEach(x => x.classList.remove('ativo'));
+  objetivoRelatorio = 'completo';
   renderizar();
 };
-/* Relatórios rápidos: um toque filtra (como no sistema antigo). */
+/* Relatórios rápidos: um toque define o objetivo; imprimir/e-mail no fim
+   geram exatamente esse objetivo com o filtro escolhido. */
+let objetivoRelatorio = 'completo';
+const ROTULOS_OBJETIVO_RELATORIO = { completo:'Relatório completo', entradas:'Só entradas', saidas:'Só saídas',
+  dizimos:'Só dízimos', mes:'Relatório de um mês', conselho:'Conselho / Conselho Fiscal',
+  pnob:'Presbitério (PNOB)', filtro:'Relatório conforme o filtro' };
 const PRESETS_RELATORIO = {
   completo: { tipo:'', categoria:'' },
   entradas: { tipo:'receita', categoria:'' },
   saidas:   { tipo:'despesa', categoria:'' },
   dizimos:  { tipo:'receita', categoria:'Dízimo' },
-  mes:      { periodo:'mes' },
-  conselho: { tipo:'', categoria:'', irPara:'rel-pdf-conselho' },
-  pnob:     { periodo:'ano', tipo:'', categoria:'', irPara:'rel-pdf-pnob' }
+  mes:      { periodo:'mes', tipo:'', categoria:'' },
+  conselho: { tipo:'', categoria:'' },
+  pnob:     { periodo:'ano', tipo:'', categoria:'' }
 };
 document.querySelectorAll('[data-rel-preset]').forEach(b => b.onclick = () => {
   const nome = b.dataset.relPreset;
   if (nome === 'historico') { origemHistorico = 'relatorios'; mostrar('historico'); return; }
   const p = PRESETS_RELATORIO[nome] || {};
+  objetivoRelatorio = nome;
   if (p.periodo && $('rel-filtro-periodo')) $('rel-filtro-periodo').value = p.periodo;
   if ('tipo' in p && $('rel-filtro-tipo')) $('rel-filtro-tipo').value = p.tipo;
   if ('categoria' in p && $('rel-filtro-categoria')) $('rel-filtro-categoria').value = p.categoria;
   document.querySelectorAll('[data-rel-preset]').forEach(x => x.classList.toggle('ativo', x === b));
   renderizar();
-  const alvo = p.irPara ? $(p.irPara) : $('rel-filtro-resumo');
+  const alvo = (nome === 'conselho' || nome === 'pnob') ? $('rel-saida') : $('rel-filtro-resumo');
   if (alvo) setTimeout(() => alvo.scrollIntoView({ behavior:'smooth', block:'center' }), 60);
 });
 
@@ -1403,13 +1420,14 @@ function renderizar() {
     if ($('saldo-com-anterior')) $('saldo-com-anterior').textContent = moeda(r0.saldoAtual ?? p.saldo);
     if ($('cache-info') && p.cache) $('cache-info').textContent = 'Cálculos guardados' + (p.cache.atualizadoEm ? ' · atualizados em ' + new Date(p.cache.atualizadoEm).toLocaleString('pt-BR') : '') + (p.cache.fonte === 'cache' ? ' · leitura rápida, sem recalcular o ano' : '');
     const r = p.resumo || {};
+    const itemConta = (rotulo, valor, classe='') => '<div class="conta-item"><span>' + rotulo + '</span><strong class="' + classe + '">' + valor + '</strong></div>';
     $('conta-mes').innerHTML =
-      '<dt>Saldo do mês passado</dt><dd>' + moeda(r.saldoAnterior) + '</dd>' +
-      '<dt>+ Entradas deste mês</dt><dd class="valor-rec">' + moeda(r.entradasMes) + '</dd>' +
-      '<dt>− Saídas deste mês</dt><dd class="valor-des">' + moeda(r.saidasMes) + '</dd>' +
-      '<dt>= Saldo só deste mês</dt><dd><strong>' + moeda(r.saldoMes ?? ((r.entradasMes||0)-(r.saidasMes||0))) + '</strong></dd>' +
-      '<dt>= Saldo atual</dt><dd>' + moeda(r.saldoAtual) + '</dd>' +
-      '<dt>Dízimos hoje / semana / mês</dt><dd>' + moeda(r.dizimosHoje) + ' · ' + moeda(r.dizimosSemana) + ' · ' + moeda(r.dizimosMes) + '</dd>';
+      itemConta('Saldo do mês passado', moeda(r.saldoAnterior)) +
+      itemConta('+ Entradas deste mês', moeda(r.entradasMes), 'valor-rec') +
+      itemConta('− Saídas deste mês', moeda(r.saidasMes), 'valor-des') +
+      itemConta('= Saldo só deste mês', moeda(r.saldoMes ?? ((r.entradasMes||0)-(r.saidasMes||0)))) +
+      itemConta('= Saldo atual', moeda(r.saldoAtual)) +
+      itemConta('Dízimos hoje / semana / mês', moeda(r.dizimosHoje) + ' · ' + moeda(r.dizimosSemana) + ' · ' + moeda(r.dizimosMes));
     // Dashboard interativo: período (mês/trimestre/semestre/ano/
     // personalizado/mês específico), KPIs com variação e 3 visualizações.
     const filtro = $('painel-filtro');
@@ -1508,6 +1526,13 @@ function renderizar() {
     const mesesRel = (rr.meses || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes)));
     sincronizarCamposFiltroRelatorio(mesesRel);
     const f = relatorioFiltrado();
+    if ($('rel-objetivo-resumo')) $('rel-objetivo-resumo').textContent =
+      (ROTULOS_OBJETIVO_RELATORIO[objetivoRelatorio] || 'Relatório') + ' · ' + f.rotuloFiltro +
+      (objetivoRelatorio === 'conselho' ? ' · entradas por categoria, sem dizimistas; saídas lançamento a lançamento.' :
+       objetivoRelatorio === 'pnob' ? ' · formulário anual do ano escolhido.' : '.');
+    if ($('rel-formato-pnob-campo')) $('rel-formato-pnob-campo').hidden = objetivoRelatorio !== 'pnob';
+    if ($('rel-pdf')) $('rel-pdf').textContent = objetivoRelatorio === 'pnob' && $('rel-formato-pnob') && $('rel-formato-pnob').value === 'xlsx'
+      ? 'Baixar XLSX no modelo oficial' : 'Imprimir / salvar PDF';
     if ($('rel-filtro-resumo')) $('rel-filtro-resumo').textContent = f.conflito
       ? 'Filtro sem resultado: a categoria escolhida não é desse tipo. Troque o tipo ou a categoria.'
       : 'Mostrando: ' + f.rotuloFiltro + ' · Entradas ' + moeda(f.entradas) + ' · Saídas ' + moeda(f.saidas) + ' · Saldo do filtro ' + moeda(f.saldoFiltro) + '.';
@@ -2518,7 +2543,6 @@ function gerarRelatorioMesAno() {
      '<tr><td colspan="4">Sem meses neste filtro.</td></tr>') +
     '</tbody></table>' };
 }
-$('rel-pdf').onclick = () => { const r=gerarRelatorioMesAno(); imprimirFolha(r.titulo,r.corpo); };
 
 async function gerarExtratoTipo(tipo,titulo){
   let itens=listaLancamentos||[];
@@ -2537,7 +2561,6 @@ async function gerarExtratoTipo(tipo,titulo){
    '</tbody></table><table><tbody><tr><td>Total de entradas</td><td>'+moedaReal(rec)+'</td></tr><tr><td>Total de saídas</td><td>'+moedaReal(des)+'</td></tr><tr class="folha-total"><td>Saldo</td><td>'+moedaReal(rec-des)+'</td></tr></tbody></table>' };
 }
 async function imprimirExtratoTipo(tipo,titulo){ const r=await gerarExtratoTipo(tipo,titulo); imprimirFolha(r.titulo,r.corpo); }
-[['rel-pdf-receitas','receita','Extrato de Receitas'],['rel-pdf-despesas','despesa','Extrato de Despesas'],['rel-pdf-lancamentos','','Extrato de Lançamentos']].forEach(([id,tipo,titulo])=>{const b=document.getElementById(id);if(b)b.onclick=()=>imprimirExtratoTipo(tipo,titulo);});
 function gerarExtratoLancamentos() {
   const titulo = $('lanc-titulo').textContent;
   const rec = listaLancamentos.filter(x => x.tipo === 'receita').reduce((s, x) => s + x.valor, 0);
@@ -2554,30 +2577,44 @@ function gerarExtratoLancamentos() {
 $('lanc-pdf').onclick = () => { const r=gerarExtratoLancamentos(); imprimirFolha(r.titulo,r.corpo); };
 
 
-/* Extrato Conselho/Conselho Fiscal: só agregados, SEM nomes de dizimistas nem entradas individuais */
-const btnConselho=document.getElementById('rel-pdf-conselho');
-function gerarExtratoConselho(){
+/* Extrato Conselho/Conselho Fiscal: todas as categorias de entrada e
+   saída; entradas só agregadas por categoria (sem dizimista individual)
+   e saídas lançamento a lançamento, como foram lançadas. */
+async function gerarExtratoConselho(){
   const rel=dadosRelatorios||{}, rr=rel.resumo||{};
-  const f=relatorioFiltrado();
-  const conta=(f.periodo==='mes' && !f.tipo && !f.categoria)
-    ? contaRapidaMes(rr, $('rel-mes')?$('rel-mes').value:'') : null;
+  const filtros=filtrosRelatorioTela();
+  // Conselho/Fiscal sempre traz todas as categorias: só o período filtra.
+  const f=filtrarRelatorio(rel,Object.assign({},filtros,{tipo:'',categoria:''}));
+  const conta=(f.periodo==='mes') ? contaRapidaMes(rr, $('rel-mes')?$('rel-mes').value:'') : null;
+  let despesas=(rel.despesasDetalhadas||[]).map(x=>Object.assign({tipo:'despesa'},x));
+  if(!despesas.length && !ehConselho()){
+    try{const d=await api('lancamentos',{tipo:'despesa',limite:500});despesas=(d&&d.itens)||[];}catch(e){}
+  }
+  const filtrosSaidas=Object.assign({},filtros,{tipo:'',categoria:'',
+    mesesBase:((rr.meses||[]).map(m=>m.mes))});
+  despesas=filtrarLancamentosRelatorio(despesas,filtrosSaidas,'despesa')
+    .slice().sort((a,b)=>String(a.dataISO||'').localeCompare(String(b.dataISO||'')));
+  const totalSaidasDetalhadas=despesas.reduce((soma,x)=>soma+Number(x.valor||0),0);
   const tab=(t,itens)=>'<h3>'+t+'</h3><table><thead><tr><th>Categoria</th><th>Total</th></tr></thead><tbody>'+
     ((itens||[]).map(x=>'<tr><td>'+esc(x.categoria)+'</td><td>'+moedaReal(x.total)+'</td></tr>').join('') ||
-     '<tr><td colspan="2">Sem valores neste filtro.</td></tr>')+'</tbody></table>';
-  return { titulo:'Extrato para o Conselho / Conselho Fiscal — '+f.rotuloFiltro, tipoRelatorio:'conselho', corpo:
-    '<p><em>Documento agregado por categoria e mês. Não contém nomes de dizimistas nem lançamentos individuais de entrada.</em></p>'+
-    '<p><strong>Filtro:</strong> '+esc(f.rotuloFiltro)+'</p>'+
+     '<tr><td colspan="2">Sem valores neste período.</td></tr>')+'</tbody></table>';
+  return { titulo:'Extrato para o Conselho / Conselho Fiscal — '+f.rotulo, tipoRelatorio:'conselho', corpo:
+    '<p><em>Entradas agregadas por categoria, sem nomes de dizimistas. Saídas detalhadas como foram lançadas: data, categoria, destino/descrição e valor.</em></p>'+
+    '<p><strong>Período:</strong> '+esc(f.rotulo)+'</p>'+
     (conta?'<h3>Conta rápida do mês</h3><p style="font-size:1.1rem"><strong>'+esc(conta.texto)+'</strong></p>'
-      :'<h3>Conta do filtro</h3><p style="font-size:1.1rem"><strong>Entradas '+moedaReal(f.entradas)+' − Saídas '+moedaReal(f.saidas)+' = Saldo do filtro '+moedaReal(f.saldoFiltro)+'</strong></p>')+
-    (f.querReceita ? tab('Entradas por categoria',f.receitas)+graficoBarrasPdf('Gráfico — Entradas por categoria',f.receitas,'#1b7a4d') : '')+
-    (f.querDespesa ? tab('Saídas por categoria',f.despesas)+graficoBarrasPdf('Gráfico — Saídas por categoria',f.despesas,'#b03a2e') : '')+
+      :'<h3>Conta do período</h3><p style="font-size:1.1rem"><strong>Entradas '+moedaReal(f.entradas)+' − Saídas '+moedaReal(f.saidas)+' = Saldo do período '+moedaReal(f.saldoFiltro)+'</strong></p>')+
+    tab('Entradas — todas as categorias',f.receitas)+graficoBarrasPdf('Gráfico — Entradas por categoria',f.receitas,'#1b7a4d')+
+    tab('Saídas — todas as categorias',f.despesas)+graficoBarrasPdf('Gráfico — Saídas por categoria',f.despesas,'#b03a2e')+
+    '<h3>Saídas detalhadas — como foram lançadas</h3><table><thead><tr><th>Data</th><th>Categoria</th><th>Destino / descrição</th><th>Valor</th></tr></thead><tbody>'+
+    (despesas.map(x=>'<tr><td>'+esc(x.data||isoParaBR(x.dataISO))+'</td><td>'+esc(x.categoria||'')+'</td><td>'+esc(x.descricao||'')+'</td><td>− '+moedaReal(x.valor)+'</td></tr>').join('') ||
+     '<tr><td colspan="4">Sem saídas neste período.</td></tr>')+
+    '</tbody></table><table><tbody><tr class="folha-total"><td>Total das saídas detalhadas</td><td>− '+moedaReal(totalSaidasDetalhadas)+'</td></tr></tbody></table>'+
     graficoMesesPdf(f.meses)+
-    '<h3>Mês a mês no filtro</h3><table><thead><tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Acumulado do filtro</th></tr></thead><tbody>'+
+    '<h3>Mês a mês</h3><table><thead><tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Acumulado do período</th></tr></thead><tbody>'+
     (f.meses.map(m=>'<tr><td>'+esc(nomeMesChave(m.mes))+'</td><td>'+moedaReal(m.entradas)+'</td><td>'+moedaReal(m.saidas)+'</td><td>'+moedaReal(m.acumuladoFiltro)+'</td></tr>').join('') ||
-     '<tr><td colspan="4">Sem meses neste filtro.</td></tr>')+'</tbody></table>'+
+     '<tr><td colspan="4">Sem meses neste período.</td></tr>')+'</tbody></table>'+
     '<div class="folha-assinatura"><span></span>Tesouraria IPVP</div>' };
 }
-if(btnConselho) btnConselho.onclick=()=>{ const r=gerarExtratoConselho(); imprimirFolha(r.titulo,r.corpo); };
 /* Extrato anual Presbitério/PNOB no modelo oficial CSM-IPB salvo no app
    (modelo-pnob.xlsx): PDF replica a seção financeira do formulário;
    XLSX preenche o próprio arquivo do modelo, formatação intacta. */
@@ -2587,7 +2624,6 @@ function anoPnobEscolhido(){
   const v=$('rel-mes')?$('rel-mes').value:''; const m=String(v).match(/^(\d{4})-/);
   return m?Number(m[1]):undefined;
 }
-const btnPnob=document.getElementById('rel-pdf-pnob');
 function gerarPnobPdf(){
   const d=dadosPnob(dadosRelatorios||{},anoPnobEscolhido());
   const pct=v=>(Number(v||0)*100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
@@ -2617,7 +2653,6 @@ function gerarPnobPdf(){
     '<div class="folha-assinatura"><span></span>Assinatura do Secretário do Conselho</div>'+
     '<p class="pnob-nota">CSM-IPB - 2021-v.8.0</p></div>' };
 }
-if(btnPnob) btnPnob.onclick=()=>{ const r=gerarPnobPdf(); imprimirFolha(r.titulo,r.corpo); };
 async function gerarPnobXlsxBytes(){
   const d=dadosPnob(dadosRelatorios||{},anoPnobEscolhido());
   const resp=await fetch('modelo-pnob.xlsx');
@@ -2625,24 +2660,18 @@ async function gerarPnobXlsxBytes(){
   const modelo=new Uint8Array(await resp.arrayBuffer());
   return { d, bytes: await gerarXlsxPnob(modelo,d) };
 }
-const btnPnobXlsx=document.getElementById('rel-xlsx-pnob');
-if(btnPnobXlsx) btnPnobXlsx.onclick=async()=>{
-  const textoOriginal=btnPnobXlsx.textContent;
-  try{
-    btnPnobXlsx.disabled=true; btnPnobXlsx.textContent='Gerando XLSX no modelo PNOB…';
-    const {d,bytes}=await gerarPnobXlsxBytes();
-    const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
-    const a=document.createElement('a'); a.href=url; a.download='FINANCEIRO-'+d.ano+'-PNOB-IPVP.xlsx';
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),4000);
-    mostrarToast('XLSX PNOB '+d.ano+' gerado no modelo oficial.');
-  }catch(e){ mostrarToast('Não consegui gerar o XLSX PNOB: '+(e.message||e)); }
-  finally{ btnPnobXlsx.disabled=false; btnPnobXlsx.textContent=textoOriginal; }
-};
+async function baixarPnobXlsx(){
+  const {d,bytes}=await gerarPnobXlsxBytes();
+  const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  const a=document.createElement('a'); a.href=url; a.download='FINANCEIRO-'+d.ano+'-PNOB-IPVP.xlsx';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),4000);
+  mostrarToast('XLSX PNOB '+d.ano+' gerado no modelo oficial.');
+}
 
 
 /* ---------------- Enviar relatório por e-mail (anexo PDF/XLSX) ----------------
-   Todo relatório tem botão próprio. Destino: e-mail do Pr. Fredson já
+   Um só botão: envia o objetivo/filtro escolhido. Destino: e-mail do Pr. Fredson já
    preenchido, ou outro e-mail digitado. Sempre confirma o destino antes
    de enviar. PDF é gerado no servidor (Apps Script) a partir da mesma
    folha da impressão; XLSX PNOB vai em base64 do arquivo gerado aqui. */
@@ -2683,18 +2712,41 @@ async function enviarRelatorioEmail(gerar, botao) {
   } catch (e) { mostrarToast('Não consegui enviar: ' + (e.message || e)); }
   finally { if (botao) { botao.disabled = false; botao.textContent = textoOriginal; } }
 }
-[['rel-email-pdf', () => gerarRelatorioMesAno()],
- ['rel-email-receitas', () => gerarExtratoTipo('receita', 'Extrato de Receitas')],
- ['rel-email-despesas', () => gerarExtratoTipo('despesa', 'Extrato de Despesas')],
- ['rel-email-lancamentos', () => gerarExtratoTipo('', 'Extrato de Lançamentos')],
- ['rel-email-conselho', () => gerarExtratoConselho()],
- ['rel-email-pnob-pdf', () => gerarPnobPdf()],
- ['rel-email-pnob-xlsx', async () => { const { d, bytes } = await gerarPnobXlsxBytes();
-   return { titulo: 'Extrato anual Presbitério (PNOB) ' + d.ano + ' — XLSX no modelo oficial',
-     tipoRelatorio: 'pnob-xlsx', nomeArquivo: 'FINANCEIRO-' + d.ano + '-PNOB-IPVP.xlsx',
-     mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-     anexoBase64: bytesParaBase64(bytes) }; }]
-].forEach(([id, gerar]) => { const b = document.getElementById(id); if (b) b.onclick = () => enviarRelatorioEmail(gerar, b); });
+/* Um único imprimir/enviar: gera conforme objetivo + filtro da tela. */
+async function gerarRelatorioAtual(){
+  switch(objetivoRelatorio){
+    case 'entradas': return gerarExtratoTipo('receita','Extrato de Entradas');
+    case 'saidas': return gerarExtratoTipo('despesa','Extrato de Saídas');
+    case 'dizimos': return gerarExtratoTipo('receita','Extrato de Dízimos');
+    case 'conselho': return gerarExtratoConselho();
+    case 'pnob': {
+      if($('rel-formato-pnob') && $('rel-formato-pnob').value==='xlsx'){
+        const {d,bytes}=await gerarPnobXlsxBytes();
+        return { titulo:'Extrato anual Presbitério (PNOB) '+d.ano+' — XLSX no modelo oficial',
+          tipoRelatorio:'pnob-xlsx', nomeArquivo:'FINANCEIRO-'+d.ano+'-PNOB-IPVP.xlsx',
+          mime:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          anexoBase64:bytesParaBase64(bytes) };
+      }
+      return gerarPnobPdf();
+    }
+    default: return gerarRelatorioMesAno();
+  }
+}
+const btnRelPdf=document.getElementById('rel-pdf');
+if(btnRelPdf) btnRelPdf.onclick=async()=>{
+  const textoOriginal=btnRelPdf.textContent;
+  try{
+    btnRelPdf.disabled=true; btnRelPdf.textContent='Preparando…';
+    if(objetivoRelatorio==='pnob' && $('rel-formato-pnob') && $('rel-formato-pnob').value==='xlsx'){
+      await baixarPnobXlsx();
+    }else{
+      const r=await gerarRelatorioAtual(); imprimirFolha(r.titulo,r.corpo);
+    }
+  }catch(e){ mostrarToast('Não consegui gerar: '+(e.message||e)); }
+  finally{ btnRelPdf.disabled=false; btnRelPdf.textContent=textoOriginal; renderizar(); }
+};
+const btnRelEmail=document.getElementById('rel-email-pdf');
+if(btnRelEmail) btnRelEmail.onclick=()=>enviarRelatorioEmail(()=>gerarRelatorioAtual(),btnRelEmail);
 const btnLancEmail = document.getElementById('lanc-email');
 if (btnLancEmail) btnLancEmail.onclick = () => enviarRelatorioEmail(() => gerarExtratoLancamentos(), btnLancEmail);
 
@@ -2842,7 +2894,7 @@ $('saldo-form').onsubmit = async ev => {
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20261224-tesouraria2-22';
+const VERSAO_APP = '20261224-tesouraria2-23';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });
