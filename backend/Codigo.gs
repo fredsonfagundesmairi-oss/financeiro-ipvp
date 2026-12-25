@@ -142,15 +142,44 @@ function doPost(e) {
   }
 }
 
+var LOGIN_MAX_FALHAS = 5;
+var LOGIN_BLOQUEIO_SEGUNDOS = 15 * 60;
+// Trava de tentativas: 5 senhas erradas seguidas bloqueiam o usuário
+// por 15 minutos (contador no CacheService; acerto zera o contador).
+function loginFalhas_(usuario) {
+  try {
+    var bruto = CacheService.getScriptCache().get('login_falhas_' + hash_(String(usuario || '')));
+    return bruto ? JSON.parse(bruto) : { falhas: 0, bloqueadoAte: 0 };
+  } catch (e) { return { falhas: 0, bloqueadoAte: 0 }; }
+}
+function loginRegistrarFalha_(usuario) {
+  try {
+    var estado = loginFalhas_(usuario);
+    estado.falhas = (estado.falhas || 0) + 1;
+    if (estado.falhas >= LOGIN_MAX_FALHAS) estado.bloqueadoAte = Date.now() + LOGIN_BLOQUEIO_SEGUNDOS * 1000;
+    CacheService.getScriptCache().put('login_falhas_' + hash_(String(usuario || '')),
+      JSON.stringify(estado), LOGIN_BLOQUEIO_SEGUNDOS);
+  } catch (e) {}
+}
+function loginLimparFalhas_(usuario) {
+  try { CacheService.getScriptCache().remove('login_falhas_' + hash_(String(usuario || ''))); } catch (e) {}
+}
 function login_(usuario, senha, salvar) {
+  var estadoLogin = loginFalhas_(usuario);
+  if (estadoLogin.bloqueadoAte && estadoLogin.bloqueadoAte > Date.now()) {
+    var minutos = Math.max(1, Math.ceil((estadoLogin.bloqueadoAte - Date.now()) / 60000));
+    throw new Error('Muitas tentativas de senha. Aguarde ' + minutos + ' minuto(s) e tente novamente.');
+  }
   var u = USUARIOS[usuario];
   var props = PropertiesService.getScriptProperties();
   var salt = props.getProperty('salt_' + usuario);
   var esperado = props.getProperty('hash_' + usuario);
   if (!u || !salt || !esperado || hash_(salt + ':' + senha) !== esperado) {
+    loginRegistrarFalha_(usuario);
     Utilities.sleep(800); // freio simples contra tentativa repetida
     throw new Error('Usuário ou senha incorretos.');
   }
+  loginLimparFalhas_(usuario);
   var token = Utilities.getUuid() + Utilities.getUuid();
   var sessao = { usuario: usuario, papel: u.papel, nome: u.nome };
   if (salvar) {
@@ -224,7 +253,7 @@ function escrita_(sessao, acaoLog, executar) {
   lock.waitLock(20000);
   try {
     var resultado = executar();
-    abaLogs.appendRow([new Date(), sessao.nome, acaoLog, String(resultado.detalhes || '')]);
+    anexarLinha_(abaLogs, [new Date(), sessao.nome, acaoLog, String(resultado.detalhes || '')]);
     return resultado.dados;
   } finally {
     lock.releaseLock();
@@ -327,18 +356,35 @@ function encontrarLinha_(nomeAba, colunaId, id, rotulo) {
   }
   throw new Error(rotulo.charAt(0).toUpperCase() + rotulo.slice(1) + ' não encontrado (ID ' + id + ').');
 }
+// Anti-injeção de fórmula: texto começando com = + - @ (ou tab/CR) viraria
+// fórmula ao gravar/exportar. Prefixa apóstrofo (marca de texto no Sheets)
+// e textoLido_ remove a marca ao ler, para a tela mostrar o original.
+function textoSeguroPlanilha_(valor) {
+  if (typeof valor !== 'string') return valor;
+  return /^[=+\-@\t\r]/.test(valor) ? "'" + valor : valor;
+}
+function textoLido_(valor) {
+  var s = String(valor == null ? '' : valor);
+  return /^'[=+\-@\t\r]/.test(s) ? s.slice(1) : s;
+}
+function linhaSeguraPlanilha_(valores) {
+  return valores.map(textoSeguroPlanilha_);
+}
+function anexarLinha_(sheet, valores) {
+  sheet.appendRow(linhaSeguraPlanilha_(valores));
+}
 function gravarCelula_(sheet, linha, coluna0, valor) {
-  sheet.getRange(linha, coluna0 + 1).setValue(valor);
+  sheet.getRange(linha, coluna0 + 1).setValue(textoSeguroPlanilha_(valor));
 }
 function gravarLinha_(sheet, linha, valores) {
-  sheet.getRange(linha, 1, 1, valores.length).setValues([valores]);
+  sheet.getRange(linha, 1, 1, valores.length).setValues([linhaSeguraPlanilha_(valores)]);
 }
 
 // ---------- Leitura base ----------
 // Receitas: Data, Descrição, Categoria, Valor, ID, Hash_Extrato, Status_Lote, ID_Lote
 function receitas_() {
   return aba_('Receitas').slice(1).filter(function (r) { return r[0]; }).map(function (r) {
-    return { tipo: 'receita', id: idSaida_(r[4]), data: r[0], descricao: String(r[1] || ''),
+    return { tipo: 'receita', id: idSaida_(r[4]), data: r[0], descricao: textoLido_(r[1]),
       categoria: String(r[2] || ''), valor: num_(r[3]),
       hashExtrato: String(r[5] || ''), statusLote: String(r[6] || ''), idLote: String(r[7] || '') };
   });
@@ -348,7 +394,7 @@ function receitas_() {
 function despesas_() {
   return aba_('Despesas').slice(1).filter(function (r) { return r[0]; }).map(function (r) {
     return { tipo: 'despesa', id: idSaida_(r[4]), data: r[0], categoria: String(r[1] || ''),
-      descricao: String(r[2] || ''), valor: num_(r[3]),
+      descricao: textoLido_(r[2]), valor: num_(r[3]),
       comprovante: String(r[5] || ''), usuario: String(r[6] || ''), hashExtrato: String(r[7] || '') };
   });
 }
@@ -507,8 +553,8 @@ function salvarCache_(agg, sincronizado) {
     linhas.push([k, m.entradas, m.saidas, m.dizimos, JSON.stringify(m.recCat), JSON.stringify(m.desCat), m.qtd, agora]);
   });
   var antigas = aba.getDataRange ? aba.getDataRange().getValues().length : 0;
-  if (aba.getRange) aba.getRange(1, 1, linhas.length, CABECALHO_CACHE.length).setValues(linhas);
-  else linhas.forEach(function (l) { aba.appendRow(l); });
+  if (aba.getRange) aba.getRange(1, 1, linhas.length, CABECALHO_CACHE.length).setValues(linhas.map(linhaSeguraPlanilha_));
+  else linhas.forEach(function (l) { anexarLinha_(aba, l); });
   if (antigas > linhas.length && aba.deleteRows) aba.deleteRows(linhas.length + 1, antigas - linhas.length);
   var props = PropertiesService.getScriptProperties();
   var meta = metaCache_();
@@ -697,7 +743,6 @@ function relatorios_(req) {
   // só os agregados por categoria acima, sem nome de dizimista.
   var deMes = req && /^\d{4}-\d{2}$/.test(String(req.deMes || '')) ? String(req.deMes) : '';
   var ateMes = req && /^\d{4}-\d{2}$/.test(String(req.ateMes || '')) ? String(req.ateMes) : '';
-  var propsMapaRel = propsMapa_();
   var despesasDetalhadas = despesas_().filter(function (x) {
     var chave = mesChave_(x.data);
     return (!deMes || chave >= deMes) && (!ateMes || chave <= ateMes);
@@ -705,7 +750,11 @@ function relatorios_(req) {
     var da = dataObj_(a.data), db = dataObj_(b.data);
     var dif = (da ? da.getTime() : 0) - (db ? db.getTime() : 0);
     return dif !== 0 ? dif : num_(a.id) - num_(b.id);
-  }).map(function (x) {
+  });
+  var propsMapaRel = propsSelecionadas_(despesasDetalhadas.map(function (x) {
+    return 'compromisso_despesa_' + x.id;
+  }));
+  despesasDetalhadas = despesasDetalhadas.map(function (x) {
     return { data: data_(x.data), dataISO: dataISO_(x.data), descricao: x.descricao,
       categoria: x.categoria, valor: x.valor,
       compromissoId: propsMapaRel['compromisso_despesa_' + x.id] || '' };
@@ -917,7 +966,7 @@ function saldoAbertura2026_(sessao, req) {
     }
     var sugerido = historico2026_().totais.saldo;
     var id = proximoId_('Receitas', 4);
-    abaSheet_('Receitas').appendRow([montarData_(2027, 1, 1), SALDO_ABERTURA_2026.descricao,
+    anexarLinha_(abaSheet_('Receitas'), [montarData_(2027, 1, 1), SALDO_ABERTURA_2026.descricao,
       SALDO_ABERTURA_2026.categoria, valor, id, '', '', '']);
     aplicarDeltasCache_([{ tipo: 'receita', data: montarData_(2027, 1, 1), categoria: SALDO_ABERTURA_2026.categoria,
       descricao: SALDO_ABERTURA_2026.descricao, id: id, valorDelta: valor, qtdDelta: 1 }]);
@@ -966,11 +1015,13 @@ function lancamentos_(req) {
     return dif !== 0 ? dif : num_(b.id) - num_(a.id);
   });
   var totalItens = itens.length;
-  var propsMapa = {};
-  propsMapa = propsMapa_();
+  var paginaItens = itens.slice(deslocamento, deslocamento + limite);
+  var propsMapa = propsSelecionadas_(paginaItens.reduce(function (acc, x) {
+    acc.push('comp_receita_' + x.id); acc.push('compromisso_despesa_' + x.id); return acc;
+  }, []));
   return { total: totalItens, deslocamento: deslocamento,
     temMais: deslocamento + limite < totalItens,
-    itens: itens.slice(deslocamento, deslocamento + limite).map(function (x) {
+    itens: paginaItens.map(function (x) {
     return {
       tipo: x.tipo, id: x.id, dataISO: dataISO_(x.data), data: data_(x.data),
       descricao: x.descricao, categoria: x.categoria, valor: x.valor,
@@ -998,8 +1049,8 @@ function validarLancamento_(lan) {
   if (CATEGORIAS[tipo].indexOf(lan.categoria) < 0) throw new Error('Categoria inválida para ' + tipo + '.');
   var valor = num_(lan.valor);
   if (!valor || valor <= 0) throw new Error('Valor deve ser maior que zero.');
-  var descricao = String(lan.descricao || '').trim();
-  var membroLan = String(lan.membro || '').trim();
+  var descricao = String(lan.descricao || '').trim().slice(0, 300);
+  var membroLan = String(lan.membro || '').trim().slice(0, 120);
   if (membroLan && (lan.categoria === 'Dízimo' || lan.categoria === 'Oferta') &&
       descricao.toLowerCase().indexOf(membroLan.toLowerCase()) < 0) {
     descricao = membroLan + (descricao ? ' — ' + descricao : '');
@@ -1026,28 +1077,29 @@ function lancarUm_(sessao, lan, coletorDeltas, loteCtx) {
     if (!chave) throw new Error('Chave do lançamento ausente.');
     // Trava contra duplicidade: mesma chave nunca grava duas vezes.
     var props = PropertiesService.getScriptProperties();
-    var chaveProp = 'lanc_' + hash_(chave);
-    var jaGravada = loteCtx ? (loteCtx.propsMapa[chaveProp] || loteCtx.chavesNovas[chaveProp] ||
-                               (loteCtx.semMapa ? props.getProperty(chaveProp) : ''))
-                            : props.getProperty(chaveProp);
+    var chaveHash = hash_(chave);
+    var jaGravada = loteCtx ? (loteCtx.chavesPlanilha[chaveHash] || loteCtx.chavesNovas[chaveHash] ||
+                               props.getProperty('lanc_' + chaveHash))
+                            : (chavesGravadasPlanilha_()[chaveHash] ||
+                               props.getProperty('lanc_' + chaveHash));
     if (jaGravada) throw new Error('Este lançamento já foi gravado (duplicidade evitada).');
 
     var ss = planilha_(), id;
     var comprovante = String(lan.comprovante || '').trim();
     if (v.tipo === 'receita') {
       id = loteCtx ? loteCtx.proximoReceita++ : proximoId_('Receitas', 4);
-      var linhaRec = [v.data, v.descricao, v.categoria, v.valor, id, '', '', ''];
+      var linhaRec = [v.data, v.descricao, v.categoria, v.valor, id, '', '', '', chaveHash];
       if (loteCtx) loteCtx.linhasReceitas.push(linhaRec);
-      else ss.getSheetByName('Receitas').appendRow(linhaRec);
+      else anexarLinha_(ss.getSheetByName('Receitas'), linhaRec);
       if (comprovante) {
         if (loteCtx) loteCtx.propsNovas['comp_receita_' + id] = comprovante;
         else props.setProperty('comp_receita_' + id, comprovante);
       }
     } else {
       id = loteCtx ? loteCtx.proximoDespesa++ : proximoId_('Despesas', 4);
-      var linhaDes = [v.data, v.categoria, v.descricao, v.valor, id, comprovante, sessao.nome, ''];
+      var linhaDes = [v.data, v.categoria, v.descricao, v.valor, id, comprovante, sessao.nome, '', chaveHash];
       if (loteCtx) loteCtx.linhasDespesas.push(linhaDes);
-      else ss.getSheetByName('Despesas').appendRow(linhaDes);
+      else anexarLinha_(ss.getSheetByName('Despesas'), linhaDes);
       // Vínculo com compromisso fixo/parcelado: sem coluna própria, fica
       // nas Propriedades do Script (como o comprovante de receita).
       if (lan.compromissoId !== undefined && String(lan.compromissoId).trim() !== '') {
@@ -1055,8 +1107,8 @@ function lancarUm_(sessao, lan, coletorDeltas, loteCtx) {
         else props.setProperty('compromisso_despesa_' + id, String(lan.compromissoId).trim());
       }
     }
-    if (loteCtx) { loteCtx.chavesNovas[chaveProp] = String(id); loteCtx.propsNovas[chaveProp] = String(id); }
-    else props.setProperty(chaveProp, String(id));
+    if (loteCtx) loteCtx.chavesNovas[chaveHash] = String(id);
+    garantirCabecalhoChave_(ss.getSheetByName(v.tipo === 'receita' ? 'Receitas' : 'Despesas'));
     var delta = { tipo: v.tipo, data: v.data, categoria: v.categoria, descricao: v.descricao, id: id, valorDelta: v.valor, qtdDelta: 1 };
     if (coletorDeltas) coletorDeltas.push(delta); else aplicarDeltasCache_([delta]);
     return { id: id, tipo: v.tipo, categoria: v.categoria, descricao: v.descricao, valor: v.valor };
@@ -1064,19 +1116,60 @@ function lancarUm_(sessao, lan, coletorDeltas, loteCtx) {
 function gravarLinhasEmBloco_(nomeAba, linhas) {
   if (!linhas.length) return;
   var sheet = abaSheet_(nomeAba);
-  if (!sheet.getLastRow) { linhas.forEach(function (l) { sheet.appendRow(l); }); return; }
+  if (!sheet.getLastRow) { linhas.forEach(function (l) { anexarLinha_(sheet, l); }); return; }
   var inicio = sheet.getLastRow() + 1;
-  sheet.getRange(inicio, 1, linhas.length, linhas[0].length).setValues(linhas);
+  sheet.getRange(inicio, 1, linhas.length, linhas[0].length).setValues(linhas.map(linhaSeguraPlanilha_));
 }
-function propsMapa_() {
+// Lê SOMENTE as propriedades pedidas (antes lia todas: com milhares de
+// chaves lanc_/comp_ isso degradava cada gravação/listagem).
+function propsSelecionadas_(chaves) {
+  var mapa = {};
   try {
     var props = PropertiesService.getScriptProperties();
-    if (props.getProperties) return props.getProperties() || {};
-    var mapa = {};
-    (props.getKeys ? props.getKeys() : []).forEach(function (k) { mapa[k] = props.getProperty(k); });
-    return mapa;
+    (chaves || []).forEach(function (k) {
+      var v = props.getProperty(k);
+      if (v !== null && v !== undefined && v !== '') mapa[k] = v;
+    });
   } catch (e) {}
-  return {};
+  return mapa;
+}
+// Idempotência na própria planilha: coluna I (Chave_Idempotencia) de
+// Receitas/Despesas guarda o hash da chave do lançamento. Não cria mais
+// uma propriedade lanc_<hash> por lançamento (crescimento sem limite).
+// Chaves antigas nas propriedades continuam sendo conferidas na leitura.
+var COLUNA_CHAVE_IDEMPOTENCIA = 8; // coluna I (0-based)
+var cabecalhoChaveOk_ = {};
+function garantirCabecalhoChave_(sheet) {
+  var nomeAbaChave = sheet.getName ? sheet.getName() : '';
+  if (nomeAbaChave && cabecalhoChaveOk_[nomeAbaChave]) return;
+  try {
+    if (sheet.getLastRow && sheet.getLastRow() >= 1 &&
+        !String(sheet.getRange(1, COLUNA_CHAVE_IDEMPOTENCIA + 1).getValue() || '').trim()) {
+      gravarCelula_(sheet, 1, COLUNA_CHAVE_IDEMPOTENCIA, 'Chave_Idempotencia');
+    }
+    if (nomeAbaChave) cabecalhoChaveOk_[nomeAbaChave] = true;
+  } catch (e) {}
+}
+function chavesGravadasPlanilha_() {
+  var conjunto = {};
+  ['Receitas', 'Despesas'].forEach(function (nomeAba) {
+    var sheet = abaSheet_(nomeAba);
+    var ultima = sheet.getLastRow ? sheet.getLastRow() : 0;
+    var leuColuna = false;
+    if (ultima >= 2 && sheet.getRange) {
+      try {
+        sheet.getRange(2, COLUNA_CHAVE_IDEMPOTENCIA + 1, ultima - 1, 1).getValues()
+          .forEach(function (r) { var v = String(r[0] || '').trim(); if (v) conjunto[v] = true; });
+        leuColuna = true;
+      } catch (e) {}
+    }
+    if (!leuColuna) {
+      aba_(nomeAba).slice(1).forEach(function (r) {
+        var v = String(r[COLUNA_CHAVE_IDEMPOTENCIA] || '').trim(); if (v) conjunto[v] = true;
+      });
+    }
+  });
+  return conjunto;
 }
 function lancar_(sessao, lan) {
   return escrita_(sessao, 'Lançamento ' + (lan.tipo || ''), function () {
@@ -1095,11 +1188,9 @@ function lancarLote_(sessao, lancamentos) {
     var resultados = [], gravados = 0, deltas = [];
     // Em bloco: IDs calculados uma vez, linhas gravadas com um setValues
     // por aba e propriedades de uma vez — lote grande não trava.
-    var propsMapa = {};
-    propsMapa = propsMapa_();
     var loteCtx = { proximoReceita: proximoId_('Receitas', 4), proximoDespesa: proximoId_('Despesas', 4),
-      linhasReceitas: [], linhasDespesas: [], propsMapa: propsMapa, propsNovas: {}, chavesNovas: {},
-      semMapa: !Object.keys(propsMapa).length };
+      linhasReceitas: [], linhasDespesas: [], propsNovas: {}, chavesNovas: {},
+      chavesPlanilha: chavesGravadasPlanilha_() };
     lancamentos.forEach(function (lan, i) {
       try {
         var r = lancarUm_(sessao, lan || {}, deltas, loteCtx);
@@ -1256,7 +1347,7 @@ function abaDocumentos_(criar) {
   var aba = ss.getSheetByName(ABA_DOCUMENTOS);
   if (!aba && criar && podeGravarCache_()) {
     aba = ss.insertSheet(ABA_DOCUMENTOS);
-    aba.getRange(1, 1, 1, CABECALHO_DOCUMENTOS.length).setValues([CABECALHO_DOCUMENTOS]);
+    aba.getRange(1, 1, 1, CABECALHO_DOCUMENTOS.length).setValues([linhaSeguraPlanilha_(CABECALHO_DOCUMENTOS)]);
     if (aba.setFrozenRows) aba.setFrozenRows(1);
   }
   return aba;
@@ -1325,7 +1416,7 @@ function arquivarDocumento_(sessao, doc) {
     criadoEm: dataHora_(new Date()), usuario: sessao.nome, status: 'ativo',
     descricao: String(doc.descricao || '').trim(), jaArquivado: false,
     categoria: categoriaDocumento_(doc) };
-  aba.appendRow([id, tipo, mesRef, doc.dataRef ? dataObj_(doc.dataRef) || '' : '', nome, mime,
+  anexarLinha_(aba, [id, tipo, mesRef, doc.dataRef ? dataObj_(doc.dataRef) || '' : '', nome, mime,
     registro.driveId, registro.url, registro.vinculoTipo, registro.vinculoId, registro.origem,
     hash, bytes.length, new Date(), sessao.nome, 'ativo', registro.descricao, registro.categoria]);
   return registro;
@@ -1361,7 +1452,7 @@ function catalogarReciboCriado_(sessao, reciboId, data, beneficiario, total) {
         return;
       }
     }
-    aba.appendRow([proximoId_(ABA_DOCUMENTOS, 0), 'recibo-criado', mesRef, data, nome, '', '', '',
+    anexarLinha_(aba, [proximoId_(ABA_DOCUMENTOS, 0), 'recibo-criado', mesRef, data, nome, '', '', '',
       'recibo', String(reciboId), 'recibo-criado', '', 0, new Date(), sessao.nome, 'ativo', descricao, 'recibos']);
   } catch (e) { /* catálogo nunca derruba o recibo já gravado */ }
 }
@@ -1411,9 +1502,9 @@ function documentosLegados_(catalogados) {
       hash: '', tamanho: 0, criadoEm: '', usuario: x.usuario || '', status: 'ativo',
       descricao: 'Comprovante de despesa · ' + x.categoria + ' · R$ ' + Number(x.valor).toFixed(2), categoria: 'despesas' });
   });
-  var propsMapa = {};
-  propsMapa = propsMapa_();
-  receitas_().forEach(function (x) {
+  var receitasLegado = receitas_();
+  var propsMapa = propsSelecionadas_(receitasLegado.map(function (x) { return 'comp_receita_' + x.id; }));
+  receitasLegado.forEach(function (x) {
     var url = propsMapa['comp_receita_' + x.id] || '';
     if (!url) return;
     var driveId = driveIdDaUrl_(url);
@@ -1550,10 +1641,10 @@ function recibos_() {
   }).map(function (r) {
     return {
       id: idSaida_(r[mapa.id]), data: data_(r[mapa.data]),
-      beneficiario: String(r[mapa.beneficiario] || ''),
-      detalhe: String(r[mapa.detalhe] || ''),
+      beneficiario: textoLido_(r[mapa.beneficiario]),
+      detalhe: textoLido_(r[mapa.detalhe]),
       itens: itensRecibo_(r[mapa.itens]),
-      enderecoDocumento: String(r[mapa.enderecoDocumento] || ''),
+      enderecoDocumento: textoLido_(r[mapa.enderecoDocumento]),
       desconto: arredondar2_(r[mapa.desconto]),
       total: arredondar2_(r[mapa.total]),
       usuario: String(r[mapa.usuario] || '')
@@ -1617,7 +1708,7 @@ function reciboSalvar_(sessao, recibo) {
       try { gravarCelula_(sheet, 1, mapa.enderecoDocumento, 'Endereço / Documento'); } catch (e) {}
     }
     if (linha) gravarLinha_(sheet, linha, base);
-    else sheet.appendRow(base);
+    else anexarLinha_(sheet, base);
     // Recibo criado entra no catálogo de Documentos (mês da emissão),
     // para imprimir/exportar junto com os demais documentos do mês.
     catalogarReciboCriado_(sessao, id, data, beneficiario, total);
@@ -1641,7 +1732,7 @@ function reciboExcluir_(sessao, id) {
 // ---------- Membros ----------
 // Membros: Nome Completo
 function membros_() {
-  return aba_('Membros').slice(1).map(function (r) { return String(r[0] || '').trim(); })
+  return aba_('Membros').slice(1).map(function (r) { return textoLido_(r[0]).trim(); })
     .filter(function (n) { return n; }).sort();
 }
 function membroSalvar_(sessao, nomeBruto) {
@@ -1657,7 +1748,7 @@ function membroSalvar_(sessao, nomeBruto) {
       return { dados: { nome: existente, criado: false },
         detalhes: 'Membro já existia: ' + existente };
     }
-    abaSheet_('Membros').appendRow([nome]);
+    anexarLinha_(abaSheet_('Membros'), [nome]);
     return { dados: { nome: nome, criado: true }, detalhes: 'Novo membro: ' + nome };
   });
 }
@@ -1674,9 +1765,9 @@ function ativoBool_(v) {
 function compromissos_() {
   return aba_('Compromissos').slice(1).filter(function (r) { return r[1] || r[0]; })
     .map(function (r) {
-      return { id: idSaida_(r[0]), nome: String(r[1] || ''), categoria: String(r[2] || ''),
+      return { id: idSaida_(r[0]), nome: textoLido_(r[1]), categoria: textoLido_(r[2]),
         tipo: String(r[3] || ''), parcelas: Math.floor(num_(r[4])), valor: num_(r[5]),
-        ativo: ativoBool_(r[6]), obs: String(r[7] || '') };
+        ativo: ativoBool_(r[6]), obs: textoLido_(r[7]) };
     });
 }
 function compromissoSalvar_(sessao, comp) {
@@ -1702,7 +1793,7 @@ function compromissoSalvar_(sessao, comp) {
     }
     var registro = [idSaida_(id), nome, categoria, tipo, parcelas, valor, ativo ? 'Sim' : 'Não', obs];
     if (linha) gravarLinha_(sheet, linha, registro);
-    else sheet.appendRow(registro);
+    else anexarLinha_(sheet, registro);
     return { dados: { id: idSaida_(id) },
       detalhes: 'Compromisso ID ' + id + ' · ' + nome + ' · R$ ' + valor.toFixed(2) + (ativo ? '' : ' · inativo') };
   });
