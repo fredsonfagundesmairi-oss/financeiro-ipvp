@@ -863,9 +863,17 @@ span.barra-rec{background:linear-gradient(90deg,#56ccf2,#1565d8)}
 .usuarios-acoes button{min-height:52px;flex:1 1 140px}
 .perigo-texto{color:#b3261e!important}
 
-/* Lembretes de pagamentos (atualização 33) */
+/* Lembretes de pagamentos (atualização 34) */
 .lembrete-caixa{margin:14px 0;padding:16px;border:1px solid rgba(201,162,39,.55);border-radius:20px;background:linear-gradient(160deg,rgba(201,162,39,.14),rgba(255,255,255,.35))}
 :root[data-tema=escuro] .lembrete-caixa{background:rgba(201,162,39,.10)}
 .lembretes-pagamentos{grid-column:1/-1;padding:16px 18px;border:2px solid #c9a24b;border-radius:22px;background:linear-gradient(145deg,#fff8df,#fff);color:#10233a;box-shadow:0 14px 34px rgba(10,37,64,.16);line-height:1.5}
 :root[data-tema=escuro] .lembretes-pagamentos{background:linear-gradient(145deg,#2c2612,#1c1c1e);color:#f5f1e6}
 .lembretes-pagamentos ul{margin:8px 0 0;padding-left:20px}.lembretes-pagamentos button{margin-top:12px}
+
+/* FIN34: hidden sempre vence (nenhuma tela escondida ocupa espaço) e
+   topo não sobrepõe o título no celular. */
+[hidden]{display:none!important}
+.topo .pilula{flex:0 0 auto;width:52px;height:52px;padding:0}
+.topo-nome{flex:1 1 auto;overflow:hidden}
+.topo-nome strong{overflow:hidden;text-overflow:ellipsis}
+.logo{flex:0 1 auto;max-width:34%}

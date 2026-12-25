@@ -1749,6 +1749,16 @@ function renderizar() {
   renderizarHistorico(); renderizarSaldoAbertura();
   aplicarRestricoesVisitante();
 }
+/* FIN34: erro num bloco da renderização nunca deixa a tela vazia —
+   a tela é mostrada antes e a falha vira aviso, não página em branco. */
+function renderizarSeguro() {
+  try { renderizar(); }
+  catch (e) {
+    try { console.error('renderizar', e); } catch (err) {}
+    const aviso = $('aviso');
+    if (aviso) { aviso.hidden = false; aviso.textContent = 'Algo não carregou nesta tela. Toque em Início ou feche e abra o aplicativo.'; }
+  }
+}
 // Somente o clique/toque no olho alterna mostrar/ocultar os valores.
 document.querySelectorAll('[data-olho]').forEach(b => b.onclick = () => { if (modoVisitante) return; valoresVisiveis = !valoresVisiveis; renderizar(); });
 document.querySelectorAll('.barra [data-tela]').forEach(b => b.onclick = () => mostrar(b.dataset.tela));
@@ -1868,7 +1878,7 @@ async function carregar() {
     if ($('mais-usuarios')) $('mais-usuarios').hidden = true; // administração: só pastor
     ['nav-painel','nav-receitas','nav-despesas','nav-recibos'].forEach(id => { $(id).hidden = true; }); $('nav-relatorios').hidden = false; if ($('sair-relatorios')) $('sair-relatorios').hidden = false;
     document.querySelector('.barra').classList.add('barra-conselho');
-    renderizar(); mostrar('relatorios');
+    mostrar('relatorios'); renderizarSeguro();
     return;
   }
   const p = await api('painel');
@@ -1882,11 +1892,11 @@ async function carregar() {
   ['nav-painel','nav-receitas','nav-despesas','nav-recibos'].forEach(id => { $(id).hidden = false; }); $('nav-relatorios').hidden = false; if ($('sair-relatorios')) $('sair-relatorios').hidden = true;
   document.querySelector('.barra').classList.remove('barra-conselho');
   $('lancar-aviso').hidden = !modoVisitante && !!p.escritaAtivada;
-  renderizar(); mostrar('painel');
+  mostrar('painel'); renderizarSeguro();
   dadosRelatorios = { receitas: p.receitas, despesas: p.despesas, graficos: p.graficos, resumo: p.resumo, cache: p.cache };
-  cacheCalculosEm = Date.now(); renderizar();
+  cacheCalculosEm = Date.now(); renderizarSeguro();
   try { const op = await api('lancar-opcoes'); preencherMembros(op.membros || []); } catch (e) {}
-  try { dadosDizimos = await api('dizimos'); renderizar(); } catch (e) {}
+  try { dadosDizimos = await api('dizimos'); renderizarSeguro(); } catch (e) {}
   if (!modoVisitante) carregarCompromissos().catch(() => {}); // faixa de pagamento amanhã no Painel
 }
 $('login-form').onsubmit = async ev => {
@@ -3823,7 +3833,7 @@ if ($('usuario-excluir')) $('usuario-excluir').onclick = async () => {
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20261225-tesouraria2-33';
+const VERSAO_APP = '20261225-tesouraria2-34';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });
