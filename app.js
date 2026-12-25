@@ -1222,7 +1222,7 @@ function visitanteEstadoInicial() {
       detalhe:'Serviço de exemplo', itens:[{descricao:'Serviço de exemplo', quantidade:1, precoUnitario:1, valor:1}],
       desconto:0, total:1, usuario:'Visitante' }],
     compromissos: [
-      { id:1, nome:'Compromisso de exemplo', categoria:'Causas Locais', tipo:'Fixa', parcelas:1, valor:1, ativo:true, obs:'Exemplo' },
+      { id:1, nome:'Compromisso de exemplo', categoria:'Causas Locais', tipo:'Fixa', parcelas:1, valor:1, ativo:true, obs:'Exemplo', diaVencimento:10, lembreteAtivo:true, lembreteHora:'08:00', lembreteEmail:'' },
       { id:2, nome:'Parcelamento de exemplo', categoria:'Patrimônio', tipo:'Parcelada', parcelas:1, valor:1, ativo:true, obs:'Exemplo' }
     ],
     logs: [{ data:dataExemplo, usuario:'Visitante', acao:'Acesso de visitante', detalhes:'Somente conhecer o aplicativo.' }],
@@ -1365,7 +1365,7 @@ function aplicarRestricoesVisitante() {
     '#lanc-editor input','#lanc-editor select','#lanc-editor button','#lanc-pdf',
     '#recibo-editor input','#recibo-editor select','#recibo-editor textarea','#recibo-editor button',
     '#recibo-imprimir','[data-rec-excluir]','#membro-form input','#membro-form button',
-    '#comp-imprimir','#comp-editor input','#comp-editor select','#comp-editor textarea','#comp-editor button',
+    '#comp-imprimir','#comp-notificacoes','#comp-lembretes-ativar','#comp-editor input','#comp-editor select','#comp-editor textarea','#comp-editor button',
     '[data-comp-excluir]','#rel-pdf','#sincronizar-ano','#sincronizar-ano-rel',
     '#doc-imprimir','#doc-baixar-zip','[data-doc-abrir]','[data-doc-imprimir-um]','[data-doc-baixar-um]',
     '.documentos-enviar input','.documentos-enviar select','.documentos-enviar button',
@@ -1887,6 +1887,7 @@ async function carregar() {
   cacheCalculosEm = Date.now(); renderizar();
   try { const op = await api('lancar-opcoes'); preencherMembros(op.membros || []); } catch (e) {}
   try { dadosDizimos = await api('dizimos'); renderizar(); } catch (e) {}
+  if (!modoVisitante) carregarCompromissos().catch(() => {}); // faixa de pagamento amanhã no Painel
 }
 $('login-form').onsubmit = async ev => {
   ev.preventDefault();
@@ -2601,7 +2602,7 @@ async function carregarCompromissos() {
     const d = await api('compromissos');
     listaCompromissos = Array.isArray(d) ? d : ((d && d.itens) || []);
     $('comp-status').textContent = listaCompromissos.length + ' compromisso(s).';
-    renderizarCompromissos();
+    renderizarCompromissos(); verificarLembretesPagamentos(); atualizarStatusLembretes().catch(() => {});
   } catch (e) { $('comp-status').textContent = e.message; }
 }
 function tipoCompromissoRotulo(tipo) {
@@ -2615,7 +2616,8 @@ function renderizarCompromissos() {
   const linhas = listaCompromissos.map((x, i) => {
     const ativo = compromissoAtivo(x);
     const parc = modoVisitante ? '••••' : (tipoCompromissoRotulo(x.tipo) === 'Parcelada' ? (x.parcelas || 1) + 'x' : 'Contínua');
-    return '<tr><td>'+esc(x.nome)+'</td><td>'+esc(tipoCompromissoRotulo(x.tipo))+'</td><td>'+esc(x.categoria||'')+'</td><td>'+esc(parc)+'</td><td><b>'+moeda(x.valor)+'</b></td>'+
+    const venc = modoVisitante ? '••••' : (x.diaVencimento ? 'Dia ' + x.diaVencimento + (x.lembreteAtivo ? ' · 🔔 ' + (x.lembreteHora || '08:00') : '') : '—');
+    return '<tr><td>'+esc(x.nome)+'</td><td>'+esc(tipoCompromissoRotulo(x.tipo))+'</td><td>'+esc(x.categoria||'')+'</td><td>'+esc(parc)+'</td><td><b>'+moeda(x.valor)+'</b></td><td>'+esc(venc)+'</td>'+
       '<td><span class="selo '+(ativo?'selo-ativo':'selo-inativo')+'">'+(ativo?'Ativo':'Inativo')+'</span></td><td>'+esc(x.obs||'')+'</td>'+
       '<td><button type="button" class="botao-mini" data-comp-editar="'+i+'">Editar</button> <button type="button" class="botao-mini perigo-texto" data-comp-excluir="'+i+'">Excluir</button></td></tr>';
   }).join('');
@@ -2646,6 +2648,10 @@ function abrirEditorCompromisso(x, semRolar) {
   $('comp-parcelas').value = modoVisitante ? '' : (x ? (x.parcelas || 1) : 1);
   $('comp-valor').value = modoVisitante ? '' : (x ? Number(x.valor || 0).toFixed(2) : '');
   if ($('comp-situacao')) $('comp-situacao').value = x && !compromissoAtivo(x) ? 'inativo' : 'ativo';
+  $('comp-vencimento').value = modoVisitante ? '' : (x && x.diaVencimento ? x.diaVencimento : '');
+  $('comp-lembrete').checked = !!(x && x.lembreteAtivo);
+  $('comp-lembrete-hora').value = (x && x.lembreteHora) || '08:00';
+  $('comp-lembrete-email').value = modoVisitante ? '' : ((x && x.lembreteEmail) || '');
   $('comp-obs').value = x ? (x.obs || '') : '';
   $('comp-resultado').textContent = '';
   $('comp-editor').hidden = false;
@@ -2659,14 +2665,21 @@ $('comp-form').onsubmit = async ev => {
     nome: $('comp-nome').value.trim(), categoria: $('comp-categoria').value,
     tipo: $('comp-tipo').value.trim(), parcelas: Number($('comp-parcelas').value) || 1,
     valor: Number($('comp-valor').value) || 0, ativo: $('comp-situacao') ? $('comp-situacao').value === 'ativo' : true,
+    diaVencimento: Number($('comp-vencimento').value) || 0,
+    lembreteAtivo: $('comp-lembrete').checked, lembreteHora: $('comp-lembrete-hora').value || '08:00',
+    lembreteEmail: $('comp-lembrete-email').value.trim(),
     obs: $('comp-obs').value.trim()
   };
   if (editandoCompromissoId != null) compromisso.id = editandoCompromissoId;
+  if (compromisso.lembreteAtivo && !compromisso.diaVencimento) {
+    $('comp-resultado').textContent = 'Informe o dia do vencimento para ativar o lembrete.'; return;
+  }
   try {
-    await api('compromisso-salvar', { compromisso });
+    const salvo = await api('compromisso-salvar', { compromisso });
     $('comp-editor').hidden = true; editandoCompromissoId = null;
-    await carregarCompromissos();
-    $('comp-status').textContent = 'Compromisso gravado.';
+    await carregarCompromissos(); verificarLembretesPagamentos();
+    $('comp-status').textContent = 'Compromisso gravado.' + (compromisso.lembreteAtivo
+      ? ' Lembrete programado para 1 dia antes do dia ' + compromisso.diaVencimento + ', às ' + compromisso.lembreteHora + '.' : '');
   } catch (e) { $('comp-resultado').textContent = e.message; }
 };
 async function excluirCompromisso(x) {
@@ -2676,6 +2689,80 @@ async function excluirCompromisso(x) {
   try { await api('compromisso-excluir', { id: x.id }); await carregarCompromissos(); $('comp-status').textContent = 'Compromisso excluído.'; }
   catch (e) { $('comp-status').textContent = e.message; }
 }
+
+
+/* ---------------- Lembretes de pagamentos ----------------
+   Aviso 1 dia antes: faixa no Painel + notificação do aparelho (se a
+   pessoa ativou) + e-mail automático pelo backend (gatilho horário). */
+function vencimentoAmanha(comp, agora = new Date()) {
+  const dia = Number(comp.diaVencimento) || 0;
+  if (!dia) return null;
+  const amanha = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() + 1);
+  const ultimoDia = new Date(amanha.getFullYear(), amanha.getMonth() + 1, 0).getDate();
+  if (amanha.getDate() !== Math.min(dia, ultimoDia)) return null;
+  return amanha;
+}
+function pagamentosAmanha() {
+  if (modoVisitante || ehConselho()) return [];
+  return listaCompromissos.filter(x => compromissoAtivo(x) && x.lembreteAtivo)
+    .map(x => ({ compromisso:x, vencimento:vencimentoAmanha(x) })).filter(x => x.vencimento);
+}
+function verificarLembretesPagamentos() {
+  const caixa = $('lembretes-pagamentos'); if (!caixa) return;
+  const itens = pagamentosAmanha();
+  caixa.hidden = !itens.length;
+  if (!itens.length) { caixa.innerHTML = ''; return; }
+  caixa.innerHTML = '<strong>🔔 Pagamento amanhã</strong><ul>' + itens.map(({compromisso:x, vencimento}) =>
+    '<li><strong>' + esc(x.nome) + '</strong> — ' + moeda(x.valor) + ' · vence ' +
+    vencimento.toLocaleDateString('pt-BR') + '</li>').join('') + '</ul>' +
+    '<button type="button" class="secundario" data-lembrete-compromissos>Ver compromissos</button>';
+  const b = caixa.querySelector('[data-lembrete-compromissos]');
+  if (b) b.onclick = () => mostrar('compromissos');
+  // Notificação do aparelho: no máximo uma vez por compromisso/dia.
+  if ('Notification' in window && Notification.permission === 'granted') {
+    let avisados = {};
+    try { avisados = JSON.parse(localStorage.getItem('tesouraria2-lembretes-avisados') || '{}'); } catch (e) {}
+    itens.forEach(({compromisso:x, vencimento}) => {
+      const chave = x.id + '|' + vencimento.toISOString().slice(0, 10);
+      if (avisados[chave]) return;
+      avisados[chave] = Date.now();
+      const titulo = 'Pagamento amanhã — ' + x.nome;
+      const opcoes = { body: moeda(x.valor) + ' · vence ' + vencimento.toLocaleDateString('pt-BR'),
+        icon:'icone-192.png', tag:'tesouraria-pagamento-' + chave };
+      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+        navigator.serviceWorker.ready.then(reg => reg.showNotification(titulo, opcoes)).catch(() => new Notification(titulo, opcoes));
+      } else new Notification(titulo, opcoes);
+    });
+    localStorage.setItem('tesouraria2-lembretes-avisados', JSON.stringify(avisados));
+  }
+}
+async function atualizarStatusLembretes() {
+  const el = $('comp-lembrete-status'); if (!el) return;
+  if (modoVisitante) { el.textContent = 'Visitante: somente conhecer. Nenhum lembrete é programado.'; return; }
+  try {
+    const d = await api('lembretes-status');
+    el.textContent = (d.gatilhoInstalado ? '✅ Lembretes por e-mail ativados' : '⚠️ Lembretes por e-mail ainda não ativados') +
+      ' · ' + d.programados + ' pagamento(s) programado(s)' +
+      (d.emailPadrao ? ' · e-mail padrão: ' + d.emailPadrao : '') + '.';
+  } catch (e) { el.textContent = 'Aviso no aplicativo ativo. E-mail: ' + e.message; }
+}
+if ($('comp-notificacoes')) $('comp-notificacoes').onclick = async () => {
+  const el = $('comp-lembrete-status');
+  if (modoVisitante) { el.textContent = 'Visitante: somente conhecer.'; return; }
+  if (!('Notification' in window)) { el.textContent = 'Este aparelho/navegador não oferece notificações. O aviso no aplicativo e o e-mail continuam valendo.'; return; }
+  const permissao = await Notification.requestPermission();
+  el.textContent = permissao === 'granted'
+    ? '✅ Notificações ativadas neste aparelho. Você será avisado 1 dia antes ao abrir/usar o aplicativo.'
+    : 'Notificações não autorizadas neste aparelho. O aviso no aplicativo e o e-mail continuam valendo.';
+  verificarLembretesPagamentos();
+};
+if ($('comp-lembretes-ativar')) $('comp-lembretes-ativar').onclick = async () => {
+  const el = $('comp-lembrete-status');
+  if (modoVisitante) { el.textContent = 'Visitante: somente conhecer.'; return; }
+  el.textContent = 'Ativando lembretes por e-mail…';
+  try { await api('lembretes-instalar'); await atualizarStatusLembretes(); }
+  catch (e) { el.textContent = e.message; }
+};
 
 /* ---------------- Logs ---------------- */
 async function carregarLogs() {
@@ -3736,7 +3823,7 @@ if ($('usuario-excluir')) $('usuario-excluir').onclick = async () => {
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20261225-tesouraria2-32';
+const VERSAO_APP = '20261225-tesouraria2-33';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });

@@ -5,7 +5,7 @@
    Agora: instala e assume na hora (skipWaiting + clients.claim),
    navegação/HTML/JS/CSS são network-first (cache só como reserva
    offline) e a pré-carga ignora o cache HTTP do navegador. */
-const VERSAO='20261225-tesouraria2-32';
+const VERSAO='20261225-tesouraria2-33';
 const CASCA = ['./', 'index.html', 'styles.css?v=' + VERSAO, 'app.js?v=' + VERSAO,
   'manifest.webmanifest?v=' + VERSAO, 'logo-ipvp-branca.png',
   'icone-192.png?v=' + VERSAO, 'icone-512.png?v=' + VERSAO,
@@ -70,4 +70,13 @@ self.addEventListener('fetch', e => {
     }
     return resp;
   })));
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const janelas = await clients.matchAll({ type:'window', includeUncontrolled:true });
+    if (janelas.length) return janelas[0].focus();
+    return clients.openWindow('./');
+  })());
 });
