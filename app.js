@@ -898,6 +898,147 @@ const Puro = (() => {
         totalReceita: prevTotalReceita, totalDespesa: prevTotalDespesa, grandeTotal: prevGrande,
         saldoSeguinte: prevSaldoSeguinte, percentualSaldoAnterior: pct(saldoSeguinte, prevTotalReceita) } };
   }
+
+  /* ---------- Balanco financeiro anual PNOB (modelo impresso) ----------
+     Replica o Relatorio PNOB impresso para o balanco anual: movimento
+     com % sobre o total da receita do periodo (receitas e despesas,
+     como no modelo) + detalhamento das saidas por categoria em ordem
+     alfabetica, com total por categoria. */
+  function dadosBalancoPnob(rel, anoEscolhido, despesasDetalhadas) {
+    const base = dadosPnob(rel, anoEscolhido);
+    const pct = v => base.totalReceita ? v / base.totalReceita : 0;
+    const receitas = base.receitas.map(r => ({ rotulo: r.rotulo, valor: r.valor, percentual: pct(r.valor) }));
+    const despesas = base.despesas.map(d => ({ rotulo: d.rotulo, valor: d.valor, percentual: pct(d.valor) }));
+    const doAno = (despesasDetalhadas || [])
+      .filter(x => String(x.dataISO || dataParaISO(x.data)).startsWith(base.ano + '-'))
+      .slice().sort((a,b) => String(a.dataISO || dataParaISO(a.data)).localeCompare(String(b.dataISO || dataParaISO(b.data))));
+    const grupos = {};
+    doAno.forEach(x => {
+      const cat = x.categoria || 'Outras Despesas';
+      if (!grupos[cat]) grupos[cat] = { categoria: cat, itens: [], total: 0 };
+      grupos[cat].itens.push({ data: x.data || isoParaBR(x.dataISO), descricao: x.descricao || '', valor: arredondar2(x.valor) });
+      grupos[cat].total = arredondar2(grupos[cat].total + (Number(x.valor) || 0));
+    });
+    const detalhamento = Object.values(grupos)
+      .sort((a,b) => a.categoria.localeCompare(b.categoria, 'pt-BR'));
+    return { ano: base.ano, saldoAnterior: base.saldoAnterior, receitas, despesas,
+      totalReceita: base.totalReceita, totalDespesa: base.totalDespesa,
+      grandeTotal: base.grandeTotal, saldoSeguinte: base.saldoSeguinte,
+      percentualTotalDespesa: pct(base.totalDespesa), detalhamento,
+      totalDetalhado: arredondar2(detalhamento.reduce((t,g) => t + g.total, 0)) };
+  }
+  /* ---------- Movimento no modelo impresso (PNOB anual / Conselho mês) ----------
+     Mesmas categorias/ordem do modelo: receitas e despesas com % sobre o
+     total da receita do periodo. mes=0 -> ano todo; mes 1-12 -> so o mes. */
+  function dadosMovimentoModelo(rel, anoEscolhido, mesEscolhido) {
+    const meses = (((rel || {}).resumo || {}).meses || []).slice()
+      .sort((a,b) => String(a.mes).localeCompare(String(b.mes)));
+    const anos = [...new Set(meses.map(m => Number(String(m.mes).slice(0,4))).filter(Boolean))];
+    const ano = Number(anoEscolhido) || anos[anos.length-1] || new Date().getFullYear();
+    const mes = Math.min(12, Math.max(0, Number(mesEscolhido) || 0));
+    const inicio = mes ? ano + '-' + String(mes).padStart(2,'0') : ano + '-01';
+    const sel = meses.filter(m => mes ? m.mes === inicio : String(m.mes).startsWith(ano + '-'));
+    const somaCat = (campo, cat) => arredondar2(sel.reduce((t,m) => t + (Number((m[campo]||{})[cat]) || 0), 0));
+    let saldoAnterior = arredondar2(meses.filter(m => String(m.mes) < inicio)
+      .reduce((t,m) => t + (Number(m.entradas)||0) - (Number(m.saidas)||0), 0));
+    const receitas = PNOB_RECEITAS.map(([rotulo, cat]) => ({ rotulo, valor: cat ? somaCat('recCat', cat) : 0 }));
+    if (ano === 2027 && (!mes || mes === 1)) {
+      const jan = meses.find(m => m.mes === '2027-01');
+      const abertura = arredondar2(Number(((jan || {}).recCat || {})['Outras Receitas']) || 0);
+      if (abertura > 0 && saldoAnterior === 0) {
+        saldoAnterior = abertura;
+        const outras = receitas.find(r => r.rotulo === 'Outras Receitas');
+        outras.valor = arredondar2(outras.valor - abertura);
+      }
+    }
+    const despesas = PNOB_DESPESAS.map(([rotulo, cat]) => ({ rotulo, valor: cat ? somaCat('desCat', cat) : 0 }));
+    const totalReceita = arredondar2(receitas.reduce((t,r) => t + r.valor, 0));
+    const totalDespesa = arredondar2(despesas.reduce((t,r) => t + r.valor, 0));
+    const grandeTotal = arredondar2(saldoAnterior + totalReceita);
+    const pct = v => totalReceita ? v / totalReceita : 0;
+    receitas.forEach(r => { r.percentual = pct(r.valor); });
+    despesas.forEach(d => { d.percentual = pct(d.valor); });
+    return { ano, mes, saldoAnterior, receitas, despesas, totalReceita, totalDespesa,
+      grandeTotal, saldoSeguinte: arredondar2(grandeTotal - totalDespesa),
+      percentualTotalDespesa: pct(totalDespesa) };
+  }
+  function agruparSaidasModelo(itens) {
+    const grupos = {};
+    (itens || []).slice().sort((a,b) =>
+      String(a.dataISO || dataParaISO(a.data)).localeCompare(String(b.dataISO || dataParaISO(b.data))))
+      .forEach(x => {
+        const cat = x.categoria || 'Outras Despesas';
+        if (!grupos[cat]) grupos[cat] = { categoria: cat, itens: [], total: 0 };
+        grupos[cat].itens.push({ data: x.data || isoParaBR(x.dataISO), descricao: x.descricao || '', valor: arredondar2(x.valor) });
+        grupos[cat].total = arredondar2(grupos[cat].total + (Number(x.valor) || 0));
+      });
+    return Object.values(grupos).sort((a,b) => a.categoria.localeCompare(b.categoria, 'pt-BR'));
+  }
+  /* Conselho Fiscal no modelo impresso: balancete acumulado mes a mes ate
+     o mes escolhido, acompanhamento de compromissos/despesas fixas/
+     parcelamentos, movimento financeiro do mes e detalhamento das saidas
+     do mes por categoria. Assinantes nomeados por Fredson (grafia do
+     terceiro nome a confirmar: Osenilde/Ozenide Rios). */
+  const ASSINANTES_CONSELHO_FISCAL = {
+    tesoureira: 'Jucirene Lopes da Silva Cunha',
+    conselhoFiscal: ['Robério Evangelista', 'Izabel Mota', 'Osenilde/Ozenide Rios (grafia a confirmar)']
+  };
+  function dadosConselhoFiscalModelo(rel, anoEscolhido, ateMesEscolhido, despesasDetalhadas, compromissos) {
+    const bal = balanceteConselho((rel || {}).resumo, anoEscolhido, ateMesEscolhido);
+    const ano = bal.ano, ateMes = bal.ateMes;
+    const chaveFim = ano + '-' + String(ateMes).padStart(2,'0');
+    const movimento = dadosMovimentoModelo(rel, ano, ateMes);
+    /* 2027: "Saldo 2026" lancado em janeiro nao e entrada de janeiro. */
+    let linhas = bal.linhas.map(l => ({ ...l }));
+    let saldoAnteriorAno = bal.saldoAnteriorAno;
+    if (ano === 2027 && linhas.length) {
+      const jan = (((rel || {}).resumo || {}).meses || []).find(m => m.mes === '2027-01');
+      const abertura = arredondar2(Number(((jan || {}).recCat || {})['Outras Receitas']) || 0);
+      if (abertura > 0 && saldoAnteriorAno === 0) {
+        saldoAnteriorAno = abertura;
+        linhas[0] = { ...linhas[0], entradas: arredondar2(linhas[0].entradas - abertura) };
+      }
+    }
+    const norm = v => semAcento(v).replace(/[^a-z0-9]+/g, ' ').trim();
+    const todas = (despesasDetalhadas || [])
+      .filter(x => String(x.dataISO || dataParaISO(x.data)).slice(0,7) <= chaveFim)
+      .slice().sort((a,b) => String(a.dataISO || dataParaISO(a.data)).localeCompare(String(b.dataISO || dataParaISO(b.data))));
+    const doMes = todas.filter(x => String(x.dataISO || dataParaISO(x.data)).slice(0,7) === chaveFim);
+    const corresponde = (comp, x) => {
+      if (x.compromissoId != null && String(x.compromissoId) !== '' && comp.id != null)
+        return String(x.compromissoId) === String(comp.id);
+      const desc = ' ' + norm(x.descricao) + ' ';
+      const alvos = [comp.nome, comp.base].map(norm).filter(t => t && t !== 'fixo mensal');
+      return alvos.some(t => desc.includes(' ' + t) || desc.includes(t + ' ') || desc.trim() === t);
+    };
+    const ativos = (compromissos || []).filter(c =>
+      c && c.ativo !== false && !/^(não|nao|inativo)$/i.test(String(c.ativo)));
+    const parcelamentos = [], despesasFixas = [];
+    ativos.forEach(c => {
+      const nome = String(c.nome || '').trim(); if (!nome) return;
+      const valor = arredondar2(c.valor);
+      if (/parcel/i.test(String(c.tipo || ''))) {
+        const parcelas = Math.max(1, Math.floor(Number(c.parcelas) || 1));
+        const pagasItens = todas.filter(x => corresponde(c, x));
+        const jaPago = arredondar2(pagasItens.reduce((t,x) => t + (Number(x.valor)||0), 0));
+        const totalContratado = arredondar2(valor * parcelas);
+        parcelamentos.push({ nome, plano: parcelas + 'x', valorParcela: valor, totalContratado,
+          pagas: pagasItens.length, totalParcelas: parcelas, jaPago,
+          saldoDevedor: arredondar2(totalContratado - jaPago),
+          restam: Math.max(0, parcelas - pagasItens.length) });
+      } else {
+        const base = String(c.base || c.obs || '').trim() || 'Fixo Mensal';
+        const pagoEfetivo = arredondar2(doMes.filter(x => corresponde({ ...c, base }, x))
+          .reduce((t,x) => t + (Number(x.valor)||0), 0));
+        despesasFixas.push({ nome, base, previsto: valor, pagoEfetivo,
+          saldoPeriodo: arredondar2(valor - pagoEfetivo) });
+      }
+    });
+    return { ano, ateMes, nomeMes: NOMES_MESES[ateMes-1], chaveFim, saldoAnteriorAno,
+      linhas, movimento, parcelamentos, despesasFixas,
+      detalhamento: agruparSaidasModelo(doMes),
+      assinantes: ASSINANTES_CONSELHO_FISCAL };
+  }
   /* ZIP "store" (sem compressao) + CRC32: reempacota o XLSX do modelo. */
   const CRC_TABELA = (() => { const t = []; for (let n=0;n<256;n++){let c=n;
     for(let k=0;k<8;k++) c = c & 1 ? 0xEDB88320 ^ (c>>>1) : c>>>1; t[n]=c>>>0;} return t; })();
@@ -1001,7 +1142,7 @@ const Puro = (() => {
   return { CATEGORIAS, esc, moedaReal, semAcento, parseValorBR, dataParaISO, isoParaBR, contaRapidaMes, nomeMesChave, selecionarPeriodoDashboard, resumoDashboard,
     ROTULOS_DOCUMENTO, CATEGORIAS_DOCUMENTO, categoriaDocumento, filtrarDocumentos, mesRefPredominante, nomeArquivoDocumento,
     tipoDaCategoriaRelatorio, selecionarMesesRelatorio, filtrarRelatorio, filtrarLancamentosRelatorio,
-    dadosPnob, resumoHistoricoMes, balanceteConselho, movimentoFinanceiro, crc32, zipStore, patchCelulasXml, gerarXlsxPnob,
+    dadosPnob, dadosBalancoPnob, dadosMovimentoModelo, dadosConselhoFiscalModelo, ASSINANTES_CONSELHO_FISCAL, resumoHistoricoMes, balanceteConselho, movimentoFinanceiro, crc32, zipStore, patchCelulasXml, gerarXlsxPnob,
     valorPorExtenso, sugerirCategoria, sugerirMembro, vincularMembroDescricao, membroDaDescricao, classificarEntradaMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens,
     unzipEntradas, parseSharedStrings, parsePlanilhaXml, lerXlsx,
     decodificarPdfString, decodificarPdfHex, extrairTextoConteudoPdf, extrairTextoPdf,
@@ -1014,7 +1155,7 @@ if (typeof document !== 'undefined') {
 const { CATEGORIAS, esc, moedaReal, semAcento, parseValorBR, dataParaISO, isoParaBR,
   valorPorExtenso, sugerirMembro, vincularMembroDescricao, membroDaDescricao, classificarEntradaMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens, lerXlsx, extrairTextoPdf,
   MESES_HISTORICO, filtrarHistorico, SALDO_ABERTURA_2026, validarSaldoAbertura, contaRapidaMes, nomeMesChave, selecionarPeriodoDashboard, resumoDashboard,
-  dadosPnob, resumoHistoricoMes, balanceteConselho, movimentoFinanceiro, gerarXlsxPnob, filtrarRelatorio, filtrarLancamentosRelatorio,
+  dadosPnob, dadosBalancoPnob, dadosMovimentoModelo, dadosConselhoFiscalModelo, resumoHistoricoMes, balanceteConselho, movimentoFinanceiro, gerarXlsxPnob, filtrarRelatorio, filtrarLancamentosRelatorio,
   ROTULOS_DOCUMENTO, CATEGORIAS_DOCUMENTO, categoriaDocumento, filtrarDocumentos, mesRefPredominante, nomeArquivoDocumento, zipStore } = Puro;
 const $ = id => document.getElementById(id);
 const NOMES_MESES_UI = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
@@ -1370,7 +1511,6 @@ function graficosHtml(graficos) {
 /* Dashboard interativo: período e visualização escolhidos (só preferência
    de tela no aparelho, nenhum dado financeiro). */
 let saldoPeriodoInicio = 'ano'; // padrão: ano vigente
-let conselhoModo = 'mes';
 let origemImportar = 'receitas';
 function graficoLinhaSaldoSvg(mesesSel) {
   const meses = mesesSel || [];
@@ -1491,10 +1631,6 @@ document.querySelectorAll('[data-rel-objetivo]').forEach(b => b.onclick = () => 
   objetivoRelatorio = b.dataset.relObjetivo;
   renderizar();
 });
-document.querySelectorAll('[data-conselho-modo]').forEach(b => b.onclick = () => {
-  conselhoModo = b.dataset.conselhoModo;
-  renderizar();
-});
 document.querySelectorAll('[data-saldo-periodo]').forEach(b => b.onclick = () => {
   saldoPeriodoInicio = b.dataset.saldoPeriodo;
   renderizar();
@@ -1568,11 +1704,13 @@ function renderizar() {
     if ($('conselho-fiscal-area')) $('conselho-fiscal-area').hidden = objetivoRelatorio !== 'conselho';
     if ($('conselho-igreja-area')) $('conselho-igreja-area').hidden = objetivoRelatorio !== 'igreja';
     if ($('rel-objetivo-resumo')) $('rel-objetivo-resumo').textContent =
-      objetivoRelatorio === 'pnob' ? 'Presbitério (PNOB) · relatório anual no modelo oficial.' :
-      objetivoRelatorio === 'conselho' ? 'Conselho Fiscal · ' + (conselhoModo==='mes' ? 'relatório do mês escolhido.' : 'relatório do ano escolhido.') :
+      objetivoRelatorio === 'pnob' ? 'Presbitério (PNOB) · balanço financeiro anual no modelo impresso, formulário CSM-IPB ou XLSX oficial.' :
+      objetivoRelatorio === 'conselho' ? 'Conselho Fiscal · balancete acumulado até o mês escolhido, compromissos, movimento do mês e detalhamento das saídas.' :
       'Conselho da Igreja · ' + f.rotuloFiltro + '.';
     if ($('rel-formato-pnob-campo')) $('rel-formato-pnob-campo').hidden = objetivoRelatorio !== 'pnob';
-    if ($('rel-pdf')) $('rel-pdf').textContent = objetivoRelatorio === 'pnob' && $('rel-formato-pnob') && $('rel-formato-pnob').value === 'xlsx'
+    if ($('rel-pdf')) $('rel-pdf').textContent = objetivoRelatorio === 'conselho'
+      ? 'Imprimir Relatório do Conselho Fiscal'
+      : objetivoRelatorio === 'pnob' && $('rel-formato-pnob') && $('rel-formato-pnob').value === 'xlsx'
       ? 'Baixar XLSX no modelo oficial' : 'Imprimir / salvar PDF';
     if ($('rel-filtro-resumo')) $('rel-filtro-resumo').textContent = f.conflito
       ? 'Filtro sem resultado: a categoria escolhida não é desse tipo. Troque o tipo ou a categoria.'
@@ -2749,9 +2887,11 @@ function folhaRelatorioHtml(titulo, corpoHtml) {
     new Date().toLocaleDateString('pt-BR') + '</small></div></div>' +
     '<h2>' + esc(titulo) + '</h2>' + corpoHtml + '</div>';
 }
-function imprimirFolha(titulo, corpoHtml) {
+function imprimirFolha(titulo, corpoHtml, opcoes) {
   if (modoVisitante) { mostrarToast('Visitante: somente conhecer o aplicativo.'); return; }
-  const folha = folhaRelatorioHtml(titulo, corpoHtml).replace('<div class="folha-cabecalho">','<div class="folha-cabecalho"><img src="logo-ipvp-branca.png" alt="">');
+  const folha = (opcoes && opcoes.semCabecalho)
+    ? '<div class="folha-recibo folha-relatorio folha-balanco-pnob">' + corpoHtml + '</div>'
+    : folhaRelatorioHtml(titulo, corpoHtml).replace('<div class="folha-cabecalho">','<div class="folha-cabecalho"><img src="logo-ipvp-branca.png" alt="">');
   $('relatorio-impressao').innerHTML = folha;
   document.body.classList.add('imprimindo-relatorio');
   window.print();
@@ -2823,77 +2963,117 @@ function gerarExtratoLancamentos() {
 $('lanc-pdf').onclick = () => { const r=gerarExtratoLancamentos(); imprimirFolha(r.titulo,r.corpo); };
 
 
-/* Conselho Fiscal: mês ou ano, timbrado, prestação de contas,
-   resumo, mês a mês, entradas por categoria e todas as despesas. */
+/* Conselho Fiscal no modelo impresso (CONSELHO_FISCAL.pdf): balancete
+   acumulado mês a mês até o mês escolhido, acompanhamento de
+   compromissos/despesas fixas/parcelamentos, movimento financeiro do
+   mês, detalhamento das saídas do mês e assinaturas nomeadas. */
 async function dadosConselhoFiscal() {
   const rel = dadosRelatorios || {};
   const ano = $('conselho-ano') && $('conselho-ano').value ? $('conselho-ano').value
     : String(new Date().getFullYear());
-  const mesEscolhido = $('conselho-ate-mes') && $('conselho-ate-mes').value ? $('conselho-ate-mes').value : '12';
-  const ateMes = conselhoModo === 'mes' ? mesEscolhido : '12';
-  const bal = balanceteConselho(rel.resumo, ano, ateMes);
-  const inicio = conselhoModo === 'mes' ? ano+'-'+mesEscolhido : ano+'-01';
-  const fim = ano+'-'+ateMes;
-  const f = filtrarRelatorio(rel, { periodo:'personalizado', de:inicio, ate:fim, tipo:'', categoria:'' });
-  const saldoAnterior = conselhoModo === 'mes'
-    ? (bal.linhas.length > 1 ? bal.linhas[bal.linhas.length-2].saldoSeguinte : bal.saldoAnteriorAno)
-    : bal.saldoAnteriorAno;
-  const linhasMes = conselhoModo === 'mes' ? bal.linhas.slice(-1) : bal.linhas;
-  let despesas = (rel.despesasDetalhadas || []).map(x=>Object.assign({tipo:'despesa'},x));
-  const chavePeriodo = inicio + '|' + fim;
-  if (dadosConselhoFiscal._periodo !== chavePeriodo) {
+  const ateMes = $('conselho-ate-mes') && $('conselho-ate-mes').value ? $('conselho-ate-mes').value : '12';
+  const fim = ano + '-' + ateMes;
+  let despesas = (rel.despesasDetalhadas || []).slice();
+  let compromissos = rel.compromissos || listaCompromissos || [];
+  if (dadosConselhoFiscal._fim !== fim) {
     try {
-      const d = await api('relatorios', { deMes: inicio, ateMes: fim });
-      if (d && Array.isArray(d.despesasDetalhadas)) {
-        despesas = d.despesasDetalhadas.map(x=>Object.assign({tipo:'despesa'},x));
-        dadosConselhoFiscal._periodo = chavePeriodo;
-        dadosConselhoFiscal._despesas = despesas;
-      }
-    } catch(e) { if (dadosConselhoFiscal._despesas) despesas = dadosConselhoFiscal._despesas; }
-  } else if (dadosConselhoFiscal._despesas) despesas = dadosConselhoFiscal._despesas;
-  despesas = despesas.filter(x=>{
-    const chave=String(x.dataISO||'').slice(0,7); return chave>=inicio && chave<=fim;
-  }).slice().sort((a,b)=>String(a.dataISO||'').localeCompare(String(b.dataISO||'')));
-  const rotulo = conselhoModo === 'mes' ? nomeMesChave(inicio) : 'ano de '+ano;
-  return { ano, mes:mesEscolhido, ateMes, bal, f, saldoAnterior, linhasMes, despesas, rotulo,
-    entradas:f.entradas, saidas:f.saidas, saldo:saldoAnterior+f.entradas-f.saidas };
+      const d = await api('relatorios', { ateMes: fim });
+      if (d && Array.isArray(d.despesasDetalhadas)) despesas = d.despesasDetalhadas;
+      if (d && Array.isArray(d.compromissos)) compromissos = d.compromissos;
+      dadosConselhoFiscal._fim = fim;
+      dadosConselhoFiscal._despesas = despesas;
+      dadosConselhoFiscal._compromissos = compromissos;
+    } catch(e) {
+      if (dadosConselhoFiscal._despesas) despesas = dadosConselhoFiscal._despesas;
+      if (dadosConselhoFiscal._compromissos) compromissos = dadosConselhoFiscal._compromissos;
+    }
+  } else {
+    if (dadosConselhoFiscal._despesas) despesas = dadosConselhoFiscal._despesas;
+    if (dadosConselhoFiscal._compromissos) compromissos = dadosConselhoFiscal._compromissos;
+  }
+  return dadosConselhoFiscalModelo(rel, ano, ateMes, despesas, compromissos);
 }
 function tabelasConselhoFiscal(d, paraImprimir) {
   const m = paraImprimir ? moedaReal : moeda;
-  const tabCats = (titulo,itens)=>'<h3>'+titulo+'</h3><table><thead><tr><th>Categoria</th><th class="valor-coluna">Total</th></tr></thead><tbody>'+
-    ((itens||[]).map(x=>'<tr><td>'+esc(x.categoria)+'</td><td class="valor-coluna"><b>'+m(x.total)+'</b></td></tr>').join('') ||
-     '<tr><td colspan="2">Sem valores neste período.</td></tr>')+'</tbody></table>';
-  return '<h3>Resumo — '+esc(d.rotulo)+'</h3><table><tbody>'+
-    '<tr><td>Saldo anterior</td><td class="valor-coluna">'+m(d.saldoAnterior)+'</td></tr>'+
-    '<tr><td>+ Entradas</td><td class="valor-coluna valor-entrada">'+m(d.entradas)+'</td></tr>'+
-    '<tr><td>− Saídas</td><td class="valor-coluna valor-saida">'+m(d.saidas)+'</td></tr>'+
-    '<tr class="folha-total"><td>= Saldo</td><td class="valor-coluna">'+m(d.saldo)+'</td></tr></tbody></table>'+
-    '<h3>Mês a mês</h3><table><thead><tr><th>Mês</th><th class="valor-coluna">Entradas</th><th class="valor-coluna">Saídas</th><th class="valor-coluna">Saldo</th></tr></thead><tbody>'+
-    d.linhasMes.map(l=>'<tr><td>'+esc(l.nomeMes)+' de '+d.ano+'</td><td class="valor-coluna valor-entrada">'+m(l.entradas)+'</td><td class="valor-coluna valor-saida">'+m(l.saidas)+'</td><td class="valor-coluna"><b>'+m(l.saldoSeguinte)+'</b></td></tr>').join('')+
-    '</tbody></table>'+
-    tabCats('Entradas por categoria', d.f.receitas)+
-    (paraImprimir ? graficoBarrasPdf('Gráfico — Entradas por categoria', d.f.receitas, '#1565d8') : '')+
-    tabCats('Saídas por categoria', d.f.despesas)+
-    '<h3>Todas as despesas do período</h3><table><thead><tr><th>Data</th><th>Categoria</th><th>Destino / descrição</th><th class="valor-coluna">Valor</th></tr></thead><tbody>'+
-    (d.despesas.map(x=>'<tr><td>'+esc(x.data||isoParaBR(x.dataISO))+'</td><td>'+esc(x.categoria||'')+'</td><td>'+esc(x.descricao||'')+'</td><td class="valor-coluna valor-saida">− '+m(x.valor)+'</td></tr>').join('') ||
-     '<tr><td colspan="4">Sem despesas neste período.</td></tr>')+
-    '<tr class="folha-total"><td colspan="3">Total das despesas</td><td class="valor-coluna">− '+m(d.despesas.reduce((t,x)=>t+(Number(x.valor)||0),0))+'</td></tr></tbody></table>';
+  const pct = v => modoVisitante && !paraImprimir ? '••%' :
+    (Number(v || 0) * 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
+  const nomeMesCap = d.nomeMes.charAt(0).toUpperCase() + d.nomeMes.slice(1);
+  const balancete = '<h2 class="balanco-titulo conselho-titulo">CONSELHO FISCAL - BALANCETE ACUMULADO</h2>' +
+    '<table class="balanco-tab conselho-balancete"><thead><tr><th>MÊS</th><th class="balanco-valor">ENTRADAS</th>' +
+    '<th class="balanco-valor">SAÍDAS</th><th class="balanco-valor">SALDO P/ MÊS SEGUINTE</th></tr></thead><tbody>' +
+    d.linhas.map(l => '<tr><td>' + esc(l.nomeMes.charAt(0).toUpperCase() + l.nomeMes.slice(1)) + ' / ' + d.ano + '</td>' +
+      '<td class="balanco-valor valor-entrada">' + m(l.entradas) + '</td>' +
+      '<td class="balanco-valor valor-saida">' + m(l.saidas) + '</td>' +
+      '<td class="balanco-valor"><b>' + m(l.saldoSeguinte) + '</b></td></tr>').join('') +
+    '</tbody></table>';
+  const parcelamentos = '<h3>1. PARCELAMENTOS E INVESTIMENTOS EM ANDAMENTO</h3>' +
+    '<table class="balanco-tab conselho-compromissos"><thead><tr><th>ITEM / CREDOR</th><th>PLANO</th>' +
+    '<th class="balanco-valor">VALOR PARC.</th><th class="balanco-valor">TOTAL CONTRATADO</th><th>PAGAS</th>' +
+    '<th class="balanco-valor">JÁ PAGO</th><th class="balanco-valor">SALDO DEVEDOR</th><th>RESTAM</th></tr></thead><tbody>' +
+    (d.parcelamentos.map(x => '<tr><td><b>' + esc(x.nome) + '</b></td><td>' + esc(x.plano) + '</td>' +
+      '<td class="balanco-valor">' + m(x.valorParcela) + '</td><td class="balanco-valor">' + m(x.totalContratado) + '</td>' +
+      '<td>' + x.pagas + ' de ' + x.totalParcelas + '</td>' +
+      '<td class="balanco-valor valor-entrada"><b>' + m(x.jaPago) + '</b></td>' +
+      '<td class="balanco-valor valor-saida"><b>' + m(x.saldoDevedor) + '</b></td>' +
+      '<td>' + x.restam + ' parc.</td></tr>').join('') ||
+     '<tr><td colspan="8">Nenhum parcelamento em andamento.</td></tr>') + '</tbody></table>';
+  const fixas = '<h3>2. ENCARGOS MINISTERIAIS E DESPESAS FIXAS (APURAÇÃO: ' +
+    esc(nomeMesCap.toUpperCase()) + ' DE ' + d.ano + ')</h3>' +
+    '<table class="balanco-tab conselho-compromissos"><thead><tr><th>DESPESA FIXA</th><th>BASE / PARÂMETRO</th>' +
+    '<th class="balanco-valor">PREVISTO</th><th class="balanco-valor">PAGO EFETIVO</th>' +
+    '<th class="balanco-valor">SALDO DO PERÍODO</th></tr></thead><tbody>' +
+    (d.despesasFixas.map(x => '<tr><td><b>' + esc(x.nome) + '</b></td><td>' + esc(x.base) + '</td>' +
+      '<td class="balanco-valor">' + m(x.previsto) + '</td>' +
+      '<td class="balanco-valor' + (x.pagoEfetivo ? ' valor-entrada' : '') + '">' +
+      (x.pagoEfetivo ? '<b>' + m(x.pagoEfetivo) + '</b>' : m(x.pagoEfetivo)) + '</td>' +
+      '<td class="balanco-valor' + (x.saldoPeriodo > 0 ? ' valor-saida' : x.saldoPeriodo < 0 ? ' valor-negativo-azul' : '') + '">' +
+      (x.saldoPeriodo ? '<b>' + (x.saldoPeriodo < 0 ? '-' + m(Math.abs(x.saldoPeriodo)) : m(x.saldoPeriodo)) + '</b>' : m(0)) +
+      '</td></tr>').join('') ||
+     '<tr><td colspan="5">Nenhuma despesa fixa cadastrada.</td></tr>') + '</tbody></table>';
+  const acompanhamento = '<h2 class="balanco-titulo conselho-titulo">ACOMPANHAMENTO DE COMPROMISSOS, DESPESAS FIXAS E PARCELAMENTOS</h2>' +
+    '<p>Período em Apuração: <strong>' + esc(nomeMesCap) + ' de ' + d.ano + '</strong></p>' + parcelamentos + fixas;
+  const mov = d.movimento;
+  const linha = (rotulo, valor, percentual, classe) =>
+    '<tr' + (classe ? ' class="' + classe + '"' : '') + '><td>' + esc(rotulo) + '</td>' +
+    '<td class="balanco-valor">' + m(valor) + '</td><td class="balanco-pct">' +
+    (percentual == null ? '' : pct(percentual)) + '</td></tr>';
+  const secao = rotulo => '<tr class="pnob-secao"><td colspan="3">' + esc(rotulo) + '</td></tr>';
+  const movimento = '<div class="balanco-cab"><p><strong>Igreja Presbiteriana de Várzea do Poço-IPVP</strong> | CNPJ: 03.507.028/0001-08</p>' +
+    '<p>Período: ' + String(d.ateMes).padStart(2,'0') + '/' + d.ano + ' | Emitido em: ' +
+    new Date().toLocaleDateString('pt-BR') + '</p></div>' +
+    '<h2 class="balanco-titulo conselho-titulo">MOVIMENTO FINANCEIRO ' +
+    String(d.ateMes).padStart(2,'0') + '/' + d.ano + '</h2>' +
+    '<table class="balanco-tab"><thead><tr><th>ITENS</th><th class="balanco-valor">VALORES</th>' +
+    '<th class="balanco-pct">%</th></tr></thead><tbody>' +
+    linha('Saldo Anterior:', mov.saldoAnterior, null) + secao('RECEITAS:') +
+    mov.receitas.map(r => linha(r.rotulo + ':', r.valor, r.percentual)).join('') +
+    linha('Total da Receita no Período:', mov.totalReceita, mov.totalReceita ? 1 : 0, 'folha-total') +
+    linha('Grande Total:', mov.grandeTotal, null, 'folha-total') + secao('DESPESAS:') +
+    mov.despesas.map(x => linha(x.rotulo + ':', x.valor, x.percentual)).join('') +
+    linha('Total das Despesas no Período:', mov.totalDespesa, mov.percentualTotalDespesa, 'folha-total') +
+    linha('Saldo-Período seguinte:', mov.saldoSeguinte, null) +
+    linha('Grande Total:', mov.grandeTotal, null, 'folha-total') + '</tbody></table>';
+  const detalhe = '<h2 class="balanco-titulo conselho-titulo">DETALHAMENTO DAS TRANSAÇÕES-SAÍDAS</h2>' +
+    (d.detalhamento.map(g =>
+      '<h3 class="balanco-categoria">' + esc(g.categoria) + '-Total: ' + m(g.total) + '</h3>' +
+      '<table class="balanco-detalhe"><tbody>' +
+      g.itens.map(x => '<tr><td>' + esc(x.data) + ' - ' + esc(x.descricao) + '</td>' +
+        '<td class="balanco-valor">' + m(x.valor) + '</td></tr>').join('') +
+      '</tbody></table>').join('') || '<p>Sem saídas detalhadas neste mês.</p>');
+  return balancete + acompanhamento + movimento + detalhe;
 }
 async function gerarConselhoFiscal() {
   const d = await dadosConselhoFiscal();
-  const titulo = 'Relatório de Prestação de Contas ao Conselho Fiscal — ' +
-    (conselhoModo==='mes' ? d.rotulo : 'Ano de '+d.ano);
-  return { titulo, tipoRelatorio:'conselho', corpo:
-    '<div class="conselho-identificacao"><p><strong>Igreja Presbiteriana em Várzea do Poço</strong><br>'+
-    'Av. Durval Gama, 17 — Centro, Várzea do Poço-BA · CNPJ 03.507.028/0001-08</p>'+
-    '<p><strong>'+esc(titulo)+'</strong></p></div>'+
-    '<p>Com alegria e gratidão ao Senhor, o Conselho da Igreja, juntamente com a Tesouraria, vem prestar contas '+
-    'ao Conselho Fiscal referentes a '+esc(d.rotulo)+'. A Palavra nos ensina que dos administradores se requer '+
-    'fidelidade (1 Coríntios 4.2); por isso apresentamos, com transparência, as entradas, as saídas e o saldo do período.</p>'+
-    tabelasConselhoFiscal(d,true)+
-    '<div class="assinaturas-relatorio">'+
-    '<div class="folha-assinatura"><span></span>Pr. Fredson Fagundes Cerqueira<br><small>Presidente do Conselho</small></div>'+
-    '<div class="folha-assinatura"><span></span>Jucirene Lopes da Silva Cunha<br><small>Tesoureira</small></div></div>' };
+  const titulo = 'Relatório - Conselho Fiscal — até ' +
+    d.nomeMes.charAt(0).toUpperCase() + d.nomeMes.slice(1) + ' de ' + d.ano;
+  const assinatura = (nome, cargo) =>
+    '<div class="folha-assinatura"><span></span>' + esc(nome) + '<br><small>' + esc(cargo) + '</small></div>';
+  return { titulo, tipoRelatorio: 'conselho', semCabecalho: true,
+    corpo: tabelasConselhoFiscal(d, true) +
+    '<div class="assinaturas-relatorio assinaturas-conselho-fiscal">' +
+    assinatura(d.assinantes.tesoureira, 'Tesoureira') +
+    d.assinantes.conselhoFiscal.map(nome => assinatura(nome, 'Conselho Fiscal')).join('') +
+    '</div>' };
 }
 
 /* Áreas dentro de Relatórios: Presbitério, Conselho Fiscal e Conselho da Igreja. */
@@ -2930,8 +3110,6 @@ async function renderizarAreasRelatorio() {
   if ($('presb-busca-card')) $('presb-busca-card').hidden = ehConselho();
   preencherSelectMesAno(null, $('pnob-ano'), false);
   preencherSelectMesAno($('conselho-ate-mes'), $('conselho-ano'), false);
-  document.querySelectorAll('[data-conselho-modo]').forEach(b=>b.classList.toggle('ativo',b.dataset.conselhoModo===conselhoModo));
-  if ($('conselho-campo-mes')) $('conselho-campo-mes').hidden = conselhoModo !== 'mes';
   const mov = movimentoFinanceiro(dadosRelatorios, $('pnob-ano').value, '');
   $('pnob-previa').innerHTML = tabelaMovimentoHtml(mov, 'MOVIMENTO FINANCEIRO ANO ' + mov.ano);
   const d = await dadosConselhoFiscal();
@@ -3006,6 +3184,51 @@ function gerarPnobPdf(){
     '<div class="folha-assinatura"><span></span>Assinatura do Secretário do Conselho</div>'+
     '<p class="pnob-nota">CSM-IPB - 2021-v.8.0</p></div>' };
 }
+
+/* Balanco financeiro anual PNOB no modelo impresso (Relatorio PNOB):
+   cabecalho, movimento, detalhamento das saidas e assinaturas. */
+async function gerarBalancoPnobPdf(){
+  const ano = anoPnobEscolhido();
+  let detalhadas = (dadosRelatorios || {}).despesasDetalhadas || [];
+  const anoBase = dadosPnob(dadosRelatorios || {}, ano).ano;
+  if (!detalhadas.some(x => String(x.dataISO || '').startsWith(anoBase + '-'))) {
+    try {
+      const d = await api('relatorios', { deMes: anoBase + '-01', ateMes: anoBase + '-12' });
+      if (d && Array.isArray(d.despesasDetalhadas)) detalhadas = d.despesasDetalhadas;
+    } catch(e) { /* mantem o que ja esta em memoria */ }
+  }
+  const d = dadosBalancoPnob(dadosRelatorios || {}, ano, detalhadas);
+  const pct = v => (Number(v || 0) * 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
+  const linha = (rotulo, valor, percentual, classe) =>
+    '<tr' + (classe ? ' class="' + classe + '"' : '') + '><td>' + esc(rotulo) + '</td><td class="balanco-valor">' +
+    moedaReal(valor) + '</td><td class="balanco-pct">' + (percentual == null ? '' : pct(percentual)) + '</td></tr>';
+  const secao = rotulo => '<tr class="pnob-secao"><td colspan="3">' + esc(rotulo) + '</td></tr>';
+  const emitido = new Date().toLocaleDateString('pt-BR');
+  const movimento = '<table class="balanco-tab"><thead><tr><th>ITENS</th><th class="balanco-valor">VALORES</th><th class="balanco-pct">%</th></tr></thead><tbody>' +
+    linha('Saldo Anterior:', d.saldoAnterior, null) + secao('RECEITAS:') +
+    d.receitas.map(r => linha(r.rotulo + ':', r.valor, r.percentual)).join('') +
+    linha('Total da Receita no Período:', d.totalReceita, d.totalReceita ? 1 : 0, 'folha-total') +
+    linha('Grande Total:', d.grandeTotal, null, 'folha-total') + secao('DESPESAS:') +
+    d.despesas.map(x => linha(x.rotulo + ':', x.valor, x.percentual)).join('') +
+    linha('Total das Despesas no Período:', d.totalDespesa, d.percentualTotalDespesa, 'folha-total') +
+    linha('Saldo-Período seguinte:', d.saldoSeguinte, null) +
+    linha('Grande Total:', d.grandeTotal, null, 'folha-total') + '</tbody></table>';
+  const detalhe = d.detalhamento.map(g =>
+    '<h3 class="balanco-categoria">' + esc(g.categoria) + '-Total: ' + moedaReal(g.total) + '</h3>' +
+    '<table class="balanco-detalhe"><tbody>' +
+    g.itens.map(x => '<tr><td>' + esc(x.data) + ' - ' + esc(x.descricao) + '</td><td class="balanco-valor">' + moedaReal(x.valor) + '</td></tr>').join('') +
+    '</tbody></table>').join('') || '<p>Sem saídas detalhadas neste ano.</p>';
+  return { titulo: 'Relatório PNOB — Balanço Financeiro Anual ' + d.ano, tipoRelatorio: 'pnob-balanco', semCabecalho: true,
+    corpo: '<div class="balanco-cab"><p><strong>Igreja Presbiteriana de Várzea do Poço-IPVP</strong> | CNPJ: 03.507.028/0001-08</p>' +
+    '<p>Período: ANO ' + d.ano + ' | Emitido em: ' + emitido + '</p></div>' +
+    '<h2 class="balanco-titulo">MOVIMENTO FINANCEIRO ANO ' + d.ano + '</h2>' + movimento +
+    '<h2 class="balanco-titulo">DETALHAMENTO DAS TRANSAÇÕES-SAÍDAS</h2>' + detalhe +
+    '<div class="assinaturas-relatorio assinaturas-balanco">' +
+    '<div class="folha-assinatura"><span></span>Tesoureiro(a)</div>' +
+    '<div class="folha-assinatura"><span></span>Pastor</div>' +
+    '<div class="folha-assinatura"><span></span>Conselho Fiscal</div></div>' };
+}
+
 async function gerarPnobXlsxBytes(){
   const d=dadosPnob(dadosRelatorios||{},anoPnobEscolhido());
   const resp=await fetch('modelo-pnob.xlsx');
@@ -3027,7 +3250,10 @@ async function baixarPnobXlsx(){
 /* Gerar relatório: imprimir/salvar PDF ou baixar XLSX do Presbitério. */
 async function gerarRelatorioAtual(){
   if (objetivoRelatorio === 'conselho') return gerarConselhoFiscal();
-  if (objetivoRelatorio === 'pnob') return gerarPnobPdf();
+  if (objetivoRelatorio === 'pnob') {
+    const formato = $('rel-formato-pnob') ? $('rel-formato-pnob').value : 'balanco';
+    return formato === 'pdf' ? gerarPnobPdf() : gerarBalancoPnobPdf();
+  }
   return gerarRelatorioMesAno();
 }
 const btnRelPdf=document.getElementById('rel-pdf');
@@ -3038,7 +3264,7 @@ if(btnRelPdf) btnRelPdf.onclick=async()=>{
     if(objetivoRelatorio==='pnob' && $('rel-formato-pnob') && $('rel-formato-pnob').value==='xlsx'){
       await baixarPnobXlsx();
     }else{
-      const r=await gerarRelatorioAtual(); imprimirFolha(r.titulo,r.corpo);
+      const r=await gerarRelatorioAtual(); imprimirFolha(r.titulo,r.corpo,{semCabecalho:!!r.semCabecalho});
     }
   }catch(e){ mostrarToast('Não consegui gerar: '+(e.message||e)); }
   finally{ btnRelPdf.disabled=false; btnRelPdf.textContent=textoOriginal; renderizar(); }
@@ -3409,7 +3635,7 @@ $('saldo-form').onsubmit = async ev => {
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20261225-tesouraria2-27';
+const VERSAO_APP = '20261225-tesouraria2-29';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });

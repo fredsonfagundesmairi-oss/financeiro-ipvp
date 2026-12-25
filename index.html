@@ -7,11 +7,11 @@
 <meta name="application-name" content="Tesouraria IPVP 2.0">
 <meta name="apple-mobile-web-app-title" content="Tesouraria">
 <title>Tesouraria IPVP 2.0 — Versão 2.0 · 2027</title>
-<link rel="manifest" href="manifest.webmanifest?v=20261225-tesouraria2-27">
-<link rel="apple-touch-icon" href="icone-180.png?v=20261225-tesouraria2-27">
-<link rel="icon" href="icone-192.png?v=20261225-tesouraria2-27">
+<link rel="manifest" href="manifest.webmanifest?v=20261225-tesouraria2-29">
+<link rel="apple-touch-icon" href="icone-180.png?v=20261225-tesouraria2-29">
+<link rel="icon" href="icone-192.png?v=20261225-tesouraria2-29">
 <script>try{var t=localStorage.getItem('tesouraria2-tema');if(t==='escuro')document.documentElement.dataset.tema='escuro';}catch(e){}</script>
-<link rel="stylesheet" href="styles.css?v=20261225-tesouraria2-27">
+<link rel="stylesheet" href="styles.css?v=20261225-tesouraria2-29">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -43,7 +43,7 @@
 </div>
 <main>
   <section id="login" class="cartao">
-    <p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 27</p>
+    <p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 29</p>
     <h1>Tesouraria IPVP 2.0</h1>
     <p class="muted">Use o usuário e a senha definidos na instalação.</p>
     <form id="login-form" method="post" action="#">
@@ -167,19 +167,16 @@
 
       <div class="rel-area" id="presbiterio-area">
         <h3>Presbitério (PNOB)</h3>
-        <p class="muted">Relatório anual, no modelo oficial enviado.</p>
+        <p class="muted">Balanço financeiro anual no modelo impresso do PNOB, com detalhamento das saídas.</p>
         <div class="form-grade"><label>Ano <select id="pnob-ano"></select></label></div>
         <div id="pnob-previa" class="tabela-wrap"></div>
       </div>
 
       <div class="rel-area" id="conselho-fiscal-area" hidden>
-        <h3>Conselho Fiscal</h3>
-        <div class="saldo-escolha rel-modo" role="group" aria-label="Conselho Fiscal por mês ou ano">
-          <button type="button" data-conselho-modo="mes" class="ativo">Mês</button>
-          <button type="button" data-conselho-modo="ano">Ano</button>
-        </div>
+        <h3>RELATÓRIO - CONSELHO FISCAL</h3>
+        <p class="muted">Balancete acumulado mês a mês, compromissos e despesas fixas, movimento financeiro do mês e detalhamento das saídas, com assinaturas da Tesoureira e do Conselho Fiscal.</p>
         <div class="form-grade">
-          <label id="conselho-campo-mes">Mês <select id="conselho-ate-mes"></select></label>
+          <label id="conselho-campo-mes">Até o Mês <select id="conselho-ate-mes"></select></label>
           <label>Ano <select id="conselho-ano"></select></label>
         </div>
         <div id="conselho-previa" class="tabela-wrap"></div>
@@ -237,7 +234,7 @@
 
       <p id="rel-cache-info" class="muted"></p>
       <button id="sincronizar-ano-rel" class="secundario" type="button"><span class="icone icone-inline" aria-hidden="true"><svg><use href="#i-sincronizar"/></svg></span> Sincronizar ano todo</button>
-      <div class="rel-saida" id="rel-saida"><h3>Gerar relatório</h3><p id="rel-objetivo-resumo" class="muted" role="status"></p><label id="rel-formato-pnob-campo">Formato do Presbitério <select id="rel-formato-pnob"><option value="pdf" selected>PDF</option><option value="xlsx">XLSX no modelo oficial</option></select></label><div class="rel-saida-acoes"><button id="rel-pdf" class="primario" type="button">Imprimir / salvar PDF</button></div></div>
+      <div class="rel-saida" id="rel-saida"><h3>Gerar relatório</h3><p id="rel-objetivo-resumo" class="muted" role="status"></p><label id="rel-formato-pnob-campo">Formato do Presbitério <select id="rel-formato-pnob"><option value="balanco" selected>PDF Balanço Anual PNOB (modelo impresso)</option><option value="pdf">PDF formulário CSM-IPB</option><option value="xlsx">XLSX no modelo oficial</option></select></label><div class="rel-saida-acoes"><button id="rel-pdf" class="primario" type="button">Imprimir / salvar PDF</button></div></div>
 
       <details class="documentos-pilula" id="documentos-area">
         <summary><span>Exportar documentos</span><small>Despesas · Entradas · Recibos · Extratos</small></summary>
@@ -526,7 +523,7 @@
   <section id="mais" hidden>
     <div class="cartao"><div class="cabecalho-cartao"><h2>Mais</h2><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
       <p id="mais-quem" class="muted"></p>
-      <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 27</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
+      <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 29</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
       <button type="button" id="mais-saldo-abertura" class="atalho-destaque atalho-mais" data-atalho="saldo-abertura" hidden><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-saldo"/></svg></span><span><strong>Saldo 2026 — abertura de 2027</strong><small>Só pastor · preparado para a virada do ano (01/01/2027)</small></span><span aria-hidden="true">›</span></button>
       <div id="mais-atalhos" class="atalhos">
         <button type="button" data-atalho="lancar"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-lancar"/></svg></span><strong>Lançar vários</strong><small>Várias entradas ou saídas de uma vez</small></button>
@@ -573,6 +570,6 @@
   <button data-tela="recibos" id="nav-recibos"><span class="icone" aria-hidden="true"><svg><use href="#i-recibos"/></svg></span>Recibos</button>
   <button data-tela="relatorios" id="nav-relatorios"><span class="icone" aria-hidden="true"><svg><use href="#i-relatorios"/></svg></span>Relatórios</button>
 </nav>
-<script src="app.js?v=20261225-tesouraria2-27"></script>
+<script src="app.js?v=20261225-tesouraria2-29"></script>
 </body>
 </html>
