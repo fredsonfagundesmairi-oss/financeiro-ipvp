@@ -1889,6 +1889,7 @@ async function carregar() {
   $('mais-atalhos').hidden = false; $('mais-conselho').hidden = true;
   $('mais-saldo-abertura').hidden = papel !== 'pastor' && !modoVisitante; // pastor usa; visitante só conhece
   if ($('mais-usuarios')) $('mais-usuarios').hidden = papel !== 'pastor' || modoVisitante; // administração: só pastor
+  if ($('mais-backup')) { $('mais-backup').hidden = papel !== 'pastor' || modoVisitante; if (!$('mais-backup').hidden) carregarBackupStatus(); }
   ['nav-painel','nav-receitas','nav-despesas','nav-recibos'].forEach(id => { $(id).hidden = false; }); $('nav-relatorios').hidden = false; if ($('sair-relatorios')) $('sair-relatorios').hidden = true;
   document.querySelector('.barra').classList.remove('barra-conselho');
   $('lancar-aviso').hidden = !modoVisitante && !!p.escritaAtivada;
@@ -3833,7 +3834,7 @@ if ($('usuario-excluir')) $('usuario-excluir').onclick = async () => {
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20261225-tesouraria2-34';
+const VERSAO_APP = '20261225-tesouraria2-35';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });
@@ -3917,3 +3918,21 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('pageshow', () => checarAtualizacaoSW(false));
 }
 }
+
+/* Backup diário (atualização 35): status/ativar/agora, só pastor. */
+async function carregarBackupStatus() {
+  const el = $('backup-status'); if (!el) return;
+  try {
+    const d = await api('backup-status');
+    el.textContent = (d.gatilhoInstalado ? '✅ Backup diário ativado às 23h' : '⚠️ Backup diário ainda não ativado') +
+      (d.ultimo ? ' · último: ' + d.ultimo.nome : ' · nenhum backup registrado ainda');
+  } catch (e) { el.textContent = 'Não foi possível verificar o backup.'; }
+}
+if (typeof document !== 'undefined') document.addEventListener('click', async e => {
+  if (e.target.id === 'backup-ativar' || e.target.id === 'backup-agora') {
+    e.target.disabled = true;
+    try { await api(e.target.id === 'backup-ativar' ? 'backup-instalar' : 'backup-agora'); await carregarBackupStatus(); }
+    catch (err) { const el = $('backup-status'); if (el) el.textContent = String(err.message || err); }
+    e.target.disabled = false;
+  }
+});
