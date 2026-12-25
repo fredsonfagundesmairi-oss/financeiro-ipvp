@@ -897,7 +897,7 @@ function lancamentos_(req) {
   var busca = normalizarTexto_(req.busca || '');
   var mesFiltro = /^\d{4}-\d{2}$/.test(String(req.mes || '')) ? String(req.mes) : '';
   var limite = Math.floor(num_(req.limite)) || 100;
-  limite = Math.max(1, Math.min(500, limite));
+  limite = Math.max(1, Math.min(5000, limite));
   var itens = [];
   if (tipo !== 'despesa') itens = itens.concat(receitas_());
   if (tipo !== 'receita') itens = itens.concat(despesas_());
