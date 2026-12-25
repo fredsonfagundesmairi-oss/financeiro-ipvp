@@ -3834,7 +3834,7 @@ if ($('usuario-excluir')) $('usuario-excluir').onclick = async () => {
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20261225-tesouraria2-35';
+const VERSAO_APP = '20261225-tesouraria2-36';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });
@@ -3919,12 +3919,12 @@ if ('serviceWorker' in navigator) {
 }
 }
 
-/* Backup diário (atualização 35): status/ativar/agora, só pastor. */
+/* Backup diário (atualização 36): status/ativar/agora, só pastor. */
 async function carregarBackupStatus() {
   const el = $('backup-status'); if (!el) return;
   try {
     const d = await api('backup-status');
-    el.textContent = (d.gatilhoInstalado ? '✅ Backup diário ativado às 23h' : '⚠️ Backup diário ainda não ativado') +
+    el.textContent = (d.gatilhoInstalado ? '✅ Backup diário completo e único ativado às 23h' : '⚠️ Backup diário ainda não ativado') +
       (d.ultimo ? ' · último: ' + d.ultimo.nome : ' · nenhum backup registrado ainda');
   } catch (e) { el.textContent = 'Não foi possível verificar o backup.'; }
 }
