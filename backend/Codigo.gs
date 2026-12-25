@@ -336,6 +336,8 @@ function doPost(e) {
       case 'membro-salvar': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: membroSalvar_(sessao, req.nome) });
       case 'compromisso-salvar': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: compromissoSalvar_(sessao, req.compromisso || {}) });
       case 'compromisso-excluir': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: compromissoExcluir_(sessao, req.id) });
+      case 'lembretes-status': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: lembretesStatus_() });
+      case 'lembretes-instalar': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: lembretesInstalar_(sessao) });
       case 'logs': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: logs_() });
       case 'extrato-importar': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: extratoImportar_(sessao, req.lote || {}) });
       default: throw new Error('Ação desconhecida.');
@@ -1983,17 +1985,43 @@ function ativoBool_(v) {
   var s = normalizarTexto_(v);
   return ['nao', 'false', '0', 'inativo'].indexOf(s) < 0;
 }
+function diaVencimento_(v) {
+  var d = Math.floor(num_(v));
+  return d >= 1 && d <= 31 ? d : 0;
+}
+function horaLembrete_(v) {
+  var s = String(v == null ? '' : v).trim();
+  var m = s.match(/^(\d{1,2})(?::(\d{2}))?$/);
+  if (!m) return '08:00';
+  var h = Math.min(23, Math.max(0, Number(m[1]))), min = Math.min(59, Math.max(0, Number(m[2] || 0)));
+  return dois_(h) + ':' + dois_(min);
+}
+function emailLembrete_(v) {
+  var s = String(v == null ? '' : v).trim().toLowerCase();
+  if (!s) return '';
+  if (s.length > 160 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) throw new Error('E-mail do lembrete inválido.');
+  return s;
+}
 function compromissos_() {
   return aba_('Compromissos').slice(1).filter(function (r) { return r[1] || r[0]; })
     .map(function (r) {
       return { id: idSaida_(r[0]), nome: textoLido_(r[1]), categoria: textoLido_(r[2]),
         tipo: String(r[3] || ''), parcelas: Math.floor(num_(r[4])), valor: num_(r[5]),
-        ativo: ativoBool_(r[6]), obs: textoLido_(r[7]) };
+        ativo: ativoBool_(r[6]), obs: textoLido_(r[7]),
+        diaVencimento: diaVencimento_(r[8]), lembreteAtivo: ativoBool_(r[9]) && String(r[9] || '').trim() !== '',
+        lembreteHora: horaLembrete_(r[10]), lembreteEmail: String(r[11] || '').trim() };
     });
+}
+function garantirCabecalhoCompromissos_(sheet) {
+  var cab = ['Dia_Vencimento', 'Lembrete_1Dia_Antes', 'Hora_Lembrete', 'Email_Lembrete'];
+  for (var i = 0; i < cab.length; i++) {
+    var celula = sheet.getRange(1, 9 + i);
+    if (!String(celula.getValue() || '').trim()) celula.setValue(cab[i]);
+  }
 }
 function compromissoSalvar_(sessao, comp) {
   return escrita_(sessao, 'Compromisso salvo', function () {
-    var nome = String(comp.nome || '').trim();
+    var nome = String(comp.nome || '').trim().slice(0, 180);
     if (!nome) throw new Error('Informe o nome do compromisso.');
     var categoria = String(comp.categoria || '').trim();
     if (!categoria) throw new Error('Informe a categoria do compromisso.');
@@ -2003,21 +2031,112 @@ function compromissoSalvar_(sessao, comp) {
     var valor = arredondar2_(comp.valor);
     if (valor <= 0) throw new Error('Valor deve ser maior que zero.');
     var ativo = comp.ativo === undefined ? true : ativoBool_(comp.ativo);
-    var obs = String(comp.obs || '').trim();
+    var obs = String(comp.obs || '').trim().slice(0, 400);
+    var diaVencimento = diaVencimento_(comp.diaVencimento);
+    var lembreteAtivo = comp.lembreteAtivo === true || ativoBool_(comp.lembreteAtivo) && String(comp.lembreteAtivo || '').trim() !== '';
+    if (lembreteAtivo && !diaVencimento) throw new Error('Informe o dia do vencimento para ativar o lembrete.');
+    var lembreteHora = horaLembrete_(comp.lembreteHora);
+    var lembreteEmail = emailLembrete_(comp.lembreteEmail);
 
     var sheet = abaSheet_('Compromissos');
+    garantirCabecalhoCompromissos_(sheet);
     var id = comp.id, linha = null;
     if (id !== undefined && id !== null && String(id).trim() !== '') {
       linha = encontrarLinha_('Compromissos', 0, id, 'compromisso').linha;
     } else {
       id = proximoId_('Compromissos', 0);
     }
-    var registro = [idSaida_(id), nome, categoria, tipo, parcelas, valor, ativo ? 'Sim' : 'Não', obs];
+    var registro = [idSaida_(id), nome, categoria, tipo, parcelas, valor, ativo ? 'Sim' : 'Não', obs,
+      diaVencimento || '', lembreteAtivo ? 'Sim' : 'Não', lembreteHora, lembreteEmail];
     if (linha) gravarLinha_(sheet, linha, registro);
     else anexarLinha_(sheet, registro);
-    return { dados: { id: idSaida_(id) },
-      detalhes: 'Compromisso ID ' + id + ' · ' + nome + ' · R$ ' + valor.toFixed(2) + (ativo ? '' : ' · inativo') };
+    var gatilho = null;
+    if (lembreteAtivo && ativo) {
+      try { gatilho = instalarGatilhoLembretes_(); }
+      catch (e) { gatilho = { instalado: false, erro: String(e.message || e) }; }
+    }
+    return { dados: { id: idSaida_(id), diaVencimento: diaVencimento, lembreteAtivo: lembreteAtivo,
+        lembreteHora: lembreteHora, gatilhoLembretes: gatilho },
+      detalhes: 'Compromisso ID ' + id + ' · ' + nome + ' · R$ ' + valor.toFixed(2) +
+        (diaVencimento ? ' · vence dia ' + diaVencimento : '') +
+        (lembreteAtivo ? ' · lembrete 1 dia antes às ' + lembreteHora : '') + (ativo ? '' : ' · inativo') };
   });
+}
+// ---------- Lembretes de pagamentos (1 dia antes) ----------
+// Gatilho de hora em hora no Apps Script: na hora programada de cada
+// compromisso ativo, envia e-mail (MailApp) avisando que vence AMANHÃ.
+// Sem e-mail no cadastro, vai para o dono da conta Google do backend.
+// Anti-duplicidade: mapa único nas Propriedades, podado a 90 dias.
+var LEMBRETE_HANDLER = 'verificarLembretesPagamentos';
+function gatilhosLembretes_() {
+  try { return ScriptApp.getProjectTriggers().filter(function (t) {
+    return t.getHandlerFunction && t.getHandlerFunction() === LEMBRETE_HANDLER; }); }
+  catch (e) { return []; }
+}
+function instalarGatilhoLembretes_() {
+  var existentes = gatilhosLembretes_();
+  if (existentes.length) return { instalado: true, jaExistia: true, quantidade: existentes.length };
+  ScriptApp.newTrigger(LEMBRETE_HANDLER).timeBased().everyHours(1).create();
+  return { instalado: true, jaExistia: false, quantidade: 1 };
+}
+function emailPadraoLembretes_() {
+  try { return String(Session.getEffectiveUser().getEmail() || '').trim(); } catch (e) { return ''; }
+}
+function lembretesStatus_() {
+  var programados = compromissos_().filter(function (c) { return c.ativo && c.lembreteAtivo && c.diaVencimento; });
+  return { gatilhoInstalado: gatilhosLembretes_().length > 0, programados: programados.length,
+    emailPadrao: emailPadraoLembretes_(), fuso: 'America/Bahia' };
+}
+function lembretesInstalar_(sessao) {
+  return escrita_(sessao, 'Lembretes de pagamentos ativados', function () {
+    var g = instalarGatilhoLembretes_();
+    return { dados: lembretesStatus_(), detalhes: 'Gatilho horário de lembretes ' + (g.jaExistia ? 'já existia' : 'instalado') };
+  });
+}
+function partesDataFuso_(data, fuso) {
+  var s = Utilities.formatDate(data, fuso || 'America/Bahia', 'yyyy-MM-dd-HH');
+  var p = s.split('-').map(Number);
+  return { ano: p[0], mes: p[1], dia: p[2], hora: p[3] };
+}
+function vencimentoAmanha_(comp, agora) {
+  var hoje = partesDataFuso_(agora || new Date());
+  var amanha = new Date(Date.UTC(hoje.ano, hoje.mes - 1, hoje.dia + 1));
+  var ano = amanha.getUTCFullYear(), mes = amanha.getUTCMonth() + 1, dia = amanha.getUTCDate();
+  var ultimoDia = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+  var diaEfetivo = Math.min(comp.diaVencimento, ultimoDia);
+  return dia === diaEfetivo ? { ano: ano, mes: mes, dia: dia,
+    iso: ano + '-' + dois_(mes) + '-' + dois_(dia), data: dois_(dia) + '/' + dois_(mes) + '/' + ano } : null;
+}
+function verificarLembretesPagamentos() {
+  var agora = new Date(), partes = partesDataFuso_(agora);
+  var props = PropertiesService.getScriptProperties();
+  var enviados = {};
+  try { enviados = JSON.parse(props.getProperty('lembretes_enviados_json') || '{}'); } catch (e) { enviados = {}; }
+  var limite = Date.now() - 90 * 24 * 60 * 60 * 1000;
+  Object.keys(enviados).forEach(function (k) { if (Number(enviados[k]) < limite) delete enviados[k]; });
+  var enviadosAgora = [];
+  compromissos_().forEach(function (comp) {
+    if (!comp.ativo || !comp.lembreteAtivo || !comp.diaVencimento) return;
+    if (Number(String(comp.lembreteHora).slice(0, 2)) !== partes.hora) return;
+    var venc = vencimentoAmanha_(comp, agora);
+    if (!venc) return;
+    var chave = String(comp.id) + '|' + venc.iso;
+    if (enviados[chave]) return;
+    var destino = comp.lembreteEmail || emailPadraoLembretes_();
+    if (!destino) return;
+    var valor = 'R$ ' + comp.valor.toFixed(2).replace('.', ',');
+    MailApp.sendEmail({ to: destino,
+      subject: 'Tesouraria IPVP: pagamento amanhã — ' + comp.nome,
+      body: 'Lembrete da Tesouraria IPVP 2.0\n\n' +
+        'Amanhã (' + venc.data + ') vence o pagamento:\n\n' +
+        comp.nome + '\nValor: ' + valor + '\nCategoria: ' + comp.categoria +
+        (comp.obs ? '\nObservações: ' + comp.obs : '') +
+        '\n\nAbra a Tesouraria IPVP 2.0 para conferir e lançar o pagamento.' });
+    enviados[chave] = Date.now();
+    enviadosAgora.push({ id: comp.id, nome: comp.nome, vencimento: venc.data, destino: destino });
+  });
+  props.setProperty('lembretes_enviados_json', JSON.stringify(enviados));
+  return enviadosAgora;
 }
 function compromissoExcluir_(sessao, id) {
   return escrita_(sessao, 'Compromisso excluído', function () {
