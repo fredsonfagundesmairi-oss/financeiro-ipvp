@@ -244,6 +244,126 @@ function avisarPastorRecuperacao_(pedido) {
   });
   return true;
 }
+
+// Atualização 41 — redefinição do ADMINISTRADOR (pastor) por código no
+// e-mail cadastrado (EMAIL_PASTOR fixo no servidor, nunca endereço
+// informado na tela). Código de 6 dígitos, só hash+salt guardado,
+// validade de 15 minutos, no máximo 5 tentativas e reenvio com freio.
+// Outros perfis continuam no fluxo de análise do pastor (atualização 38).
+var RECUPERACAO_PASTOR_MINUTOS = 15;
+var RECUPERACAO_PASTOR_MAX_TENTATIVAS = 5;
+function chaveRecuperacaoPastor_(login) {
+  return 'recuperacao_pastor_' + hash_(normalizarLogin_(login));
+}
+function gerarCodigoPastor_() {
+  var bruto = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  var numero = parseInt(bruto.slice(0, 12), 16) % 1000000;
+  return ('000000' + numero).slice(-6);
+}
+function enviarCodigoPastor_(login, u) {
+  var props = PropertiesService.getScriptProperties();
+  var chave = chaveRecuperacaoPastor_(login);
+  var anterior = null;
+  try { anterior = JSON.parse(props.getProperty(chave) || 'null'); } catch (e) {}
+  var agora = Date.now();
+  // Freio de reenvio: um código a cada 2 minutos por pastor.
+  if (anterior && anterior.criadoEm && agora - anterior.criadoEm < 2 * 60 * 1000) {
+    return { recebido: true, etapa: 'codigo',
+      mensagem: 'Se o usuário for o pastor, o código já foi enviado ao e-mail cadastrado. Aguarde 2 minutos para pedir outro.' };
+  }
+  var codigo = gerarCodigoPastor_();
+  var salt = Utilities.getUuid();
+  props.setProperty(chave, JSON.stringify({
+    salt: salt, hash: hash_(salt + ':' + login + ':' + codigo),
+    criadoEm: agora, expiraEm: agora + RECUPERACAO_PASTOR_MINUTOS * 60 * 1000,
+    tentativas: 0
+  }));
+  var destino = '';
+  try { destino = String(EMAIL_PASTOR || '').trim(); } catch (e) {}
+  if (!destino) { try { destino = emailPadraoLembretes_(); } catch (e) {} }
+  if (!destino) {
+    props.deleteProperty(chave);
+    throw new Error('E-mail do pastor não cadastrado no servidor.');
+  }
+  MailApp.sendEmail({
+    to: destino,
+    subject: '[Tesouraria IPVP] Código para redefinir a senha do pastor',
+    body: 'Fredson, foi pedida a redefinição da senha do pastor na Tesouraria IPVP 2.0.\n\n' +
+      'Usuário: ' + login + '\nCódigo: ' + codigo +
+      '\nValidade: ' + RECUPERACAO_PASTOR_MINUTOS + ' minutos.\n\n' +
+      'Digite o código somente no aplicativo. Se não foi você, ignore este e-mail: ' +
+      'a senha atual continua valendo e o código expira sozinho.',
+    name: 'Tesouraria IPVP 2.0'
+  });
+  registrarAdmin_({ nome: 'Sistema' }, 'Código de redefinição do pastor enviado',
+    login + ' · código enviado ao e-mail cadastrado, validade de ' +
+    RECUPERACAO_PASTOR_MINUTOS + ' minutos');
+  return { recebido: true, etapa: 'codigo',
+    mensagem: 'Código enviado ao e-mail cadastrado do pastor. Ele vale por ' +
+      RECUPERACAO_PASTOR_MINUTOS + ' minutos.' };
+}
+function redefinirSenhaPastorComCodigo_(req) {
+  var login = normalizarLogin_(req && req.usuario);
+  var codigo = String((req && req.codigo) || '').trim();
+  var senhaNova = String((req && req.senhaNova) || '');
+  var erroGenerico = 'Código inválido ou expirado. Peça um novo código.';
+  if (!/^[a-z0-9._-]{3,30}$/.test(login) || !/^[0-9]{6}$/.test(codigo)) {
+    Utilities.sleep(800); throw new Error(erroGenerico);
+  }
+  validarSenhaNova_(login, senhaNova);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var mapa = usuarios_();
+    var u = mapa[login];
+    if (!u || u.ativo === false || u.papel !== 'pastor') {
+      Utilities.sleep(800); throw new Error(erroGenerico);
+    }
+    var props = PropertiesService.getScriptProperties();
+    var chave = chaveRecuperacaoPastor_(login);
+    var registro = null;
+    try { registro = JSON.parse(props.getProperty(chave) || 'null'); } catch (e) {}
+    if (!registro || !registro.hash || Date.now() > Number(registro.expiraEm || 0)) {
+      props.deleteProperty(chave); Utilities.sleep(800); throw new Error(erroGenerico);
+    }
+    if ((Number(registro.tentativas) || 0) >= RECUPERACAO_PASTOR_MAX_TENTATIVAS) {
+      props.deleteProperty(chave); throw new Error('Muitas tentativas. Peça um novo código.');
+    }
+    var esperado = hash_(registro.salt + ':' + login + ':' + codigo);
+    if (!comparacaoSegura_(esperado, registro.hash)) {
+      registro.tentativas = (Number(registro.tentativas) || 0) + 1;
+      if (registro.tentativas >= RECUPERACAO_PASTOR_MAX_TENTATIVAS) props.deleteProperty(chave);
+      else props.setProperty(chave, JSON.stringify(registro));
+      Utilities.sleep(800); throw new Error(erroGenerico);
+    }
+    // Código certo: troca a senha, derruba sessões/acessos salvos e
+    // invalida o código (uso único).
+    definirSenhaUsuario_(login, senhaNova);
+    u.versaoAuth = (Number(u.versaoAuth) || 1) + 1;
+    u.atualizadoEm = new Date().toISOString();
+    mapa[login] = u; salvarUsuarios_(mapa);
+    props.deleteProperty(chave);
+    revogarAcessosSalvosDoUsuario_(login);
+    loginLimparFalhas_(login);
+    limparRecuperacaoSenha_(login);
+    registrarAdmin_({ nome: 'Sistema' }, 'Senha do pastor redefinida por código',
+      login + ' · código do e-mail cadastrado confirmado; sessões anteriores revogadas');
+    try {
+      var destino = String(EMAIL_PASTOR || '').trim();
+      if (destino) MailApp.sendEmail({
+        to: destino,
+        subject: '[Tesouraria IPVP] Senha do pastor redefinida',
+        body: 'Fredson, a senha do usuário ' + login + ' foi redefinida com o código ' +
+          'enviado ao seu e-mail. As sessões anteriores foram encerradas. ' +
+          'Se não foi você, entre em contato e troque a senha imediatamente.',
+        name: 'Tesouraria IPVP 2.0'
+      });
+    } catch (e) {}
+    return { redefinida: true,
+      mensagem: 'Senha do pastor redefinida. Entre com a nova senha.' };
+  } finally { lock.releaseLock(); }
+}
+
 function solicitarRecuperacaoSenha_(req) {
   // Resposta sempre igual, exista ou não o usuário: não revela cadastros.
   var resposta = { recebido: true, mensagem: RECUPERACAO_MENSAGEM };
@@ -254,16 +374,22 @@ function solicitarRecuperacaoSenha_(req) {
   var mensagem = String((req && req.mensagem) || '').replace(/[\u0000-\u001f\u007f]/g, ' ')
     .trim().replace(/\s+/g, ' ').slice(0, 300);
   // Freio anti-spam por usuário: no máximo um aviso a cada 10 minutos.
+  // Pastor tem freio próprio de reenvio do código (2 minutos).
+  var ehPastor = false;
+  try { var possivel = usuarios_()[login]; ehPastor = !!(possivel && possivel.papel === 'pastor' && possivel.ativo !== false); } catch (e) {}
   var chaveFreio = 'recuperacao_freio_' + hash_(login);
-  try {
-    if (CacheService.getScriptCache().get(chaveFreio)) return resposta;
-    CacheService.getScriptCache().put(chaveFreio, '1', 600);
-  } catch (e) {}
+  if (!ehPastor) {
+    try {
+      if (CacheService.getScriptCache().get(chaveFreio)) return resposta;
+      CacheService.getScriptCache().put(chaveFreio, '1', 600);
+    } catch (e) {}
+  }
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     var u = usuarios_()[login];
     if (!u || u.ativo === false || PAPEIS.indexOf(u.papel) < 0) return resposta;
+    if (u.papel === 'pastor') return enviarCodigoPastor_(login, u);
     var lista = recuperacoesSenha_();
     var agora = new Date(), agoraISO = agora.toISOString();
     var pedido = null;
@@ -428,6 +554,7 @@ function doPost(e) {
     var req = JSON.parse(e.postData.contents);
     if (req.acao === 'login') return json_({ ok: true, dados: login_(req.usuario, req.senha, !!req.salvar) });
     if (req.acao === 'recuperacao-senha-solicitar') return json_({ ok: true, dados: solicitarRecuperacaoSenha_(req) });
+    if (req.acao === 'recuperacao-pastor-redefinir') return json_({ ok: true, dados: redefinirSenhaPastorComCodigo_(req) });
     var sessao = validarToken_(req.token);
     if (req.acao === 'sair') { revogarToken_(req.token); return json_({ ok: true, dados: { saiu: true } }); }
     switch (req.acao) {
