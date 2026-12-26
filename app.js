@@ -1769,15 +1769,9 @@ document.querySelectorAll('[data-abrir-historico]').forEach(b => b.onclick = () 
 });
 document.querySelectorAll('[data-voltar-mais]').forEach(b => b.onclick = () => mostrar('mais'));
 $('tema').onclick = () => { const e = document.documentElement.dataset.tema !== 'escuro'; document.documentElement.dataset.tema = e ? 'escuro' : ''; localStorage.setItem('tesouraria2-tema', e ? 'escuro' : 'claro'); };
-$('salvar-backend').onclick = () => {
-  const urlAlternativa = $('backend').value.trim();
-  if (urlAlternativa) localStorage.setItem('tesouraria2-backend', urlAlternativa);
-  else localStorage.removeItem('tesouraria2-backend');
-  $('backend').value = '';
-  alert(urlAlternativa ? 'URL alternativa salva neste aparelho.' : 'Backend padrão restaurado neste aparelho.');
-};
-// Não exibir a URL configurada na tela; o campo serve só para uma troca futura.
-$('backend').value = '';
+// Login limpo (atualização 38): sem configuração/informações na tela.
+// O backend oficial já vem embutido; uma URL alternativa antiga deste
+// aparelho continua valendo, mas não é exibida nem editável no login.
 
 
 /* Cache de cálculos no aparelho (memória): painel/relatórios ficam
@@ -1870,6 +1864,7 @@ async function carregar() {
   if (ehConselho()) {
     // Conselho: nem pede painel/dízimos/etc. Só relatórios.
     dadosRelatorios = await api('relatorios');
+    document.body.classList.remove('na-tela-login');
     $('login').hidden = true;
     $('quem').textContent = nomeUsuario || 'Conselho IPVP';
     $('mais-quem').textContent = (nomeUsuario || 'Conselho IPVP') + ' · somente relatórios';
@@ -1878,11 +1873,12 @@ async function carregar() {
     if ($('mais-usuarios')) $('mais-usuarios').hidden = true; // administração: só pastor
     ['nav-painel','nav-receitas','nav-despesas','nav-recibos'].forEach(id => { $(id).hidden = true; }); $('nav-relatorios').hidden = false; if ($('sair-relatorios')) $('sair-relatorios').hidden = false;
     document.querySelector('.barra').classList.add('barra-conselho');
-    mostrar('relatorios'); renderizarSeguro();
+    mostrar('relatorios'); renderizarSeguro(); mostrarNovidadesAtualizacao();
     return;
   }
   const p = await api('painel');
   dadosPainel = p; nomeUsuario = p.nome || nomeUsuario;
+  document.body.classList.remove('na-tela-login');
   $('login').hidden = true;
   $('quem').textContent = p.nome;
   $('mais-quem').textContent = modoVisitante ? 'Visitante · somente conhecer o aplicativo' : p.nome + ' · pode lançar (escrita ' + (p.escritaAtivada ? 'ativada' : 'desativada nesta fase') + ')';
@@ -1898,6 +1894,13 @@ async function carregar() {
   cacheCalculosEm = Date.now(); renderizarSeguro();
   try { const op = await api('lancar-opcoes'); preencherMembros(op.membros || []); } catch (e) {}
   try { dadosDizimos = await api('dizimos'); renderizarSeguro(); } catch (e) {}
+  const qtdRec = Number(p.recuperacoesPendentes) || 0;
+  if ($('recuperacoes-alerta')) {
+    $('recuperacoes-alerta').hidden = !(papel === 'pastor' && !modoVisitante && qtdRec > 0);
+    if (qtdRec > 0) $('recuperacoes-alerta-texto').textContent =
+      qtdRec + ' pedido(s) aguardando sua análise. A senha não foi trocada automaticamente.';
+  }
+  mostrarNovidadesAtualizacao();
   if (!modoVisitante) carregarCompromissos().catch(() => {}); // faixa de pagamento amanhã no Painel
 }
 $('login-form').onsubmit = async ev => {
@@ -1916,6 +1919,36 @@ $('login-form').onsubmit = async ev => {
   } catch (e) { $('login-erro').textContent = e.message; }
 };
 $('entrar-visitante').onclick = () => entrarVisitante().catch(e => { $('login-erro').textContent = e.message; });
+/* Recuperação de senha: registra o pedido para o pastor analisar.
+   Não troca a senha automaticamente. */
+if ($('esqueci-senha')) $('esqueci-senha').onclick = () => {
+  $('login-form').hidden = true; $('esqueci-senha').hidden = true;
+  $('entrar-visitante').hidden = true; $('login-erro').textContent = '';
+  $('recuperacao-status').textContent = '';
+  $('recuperacao-usuario').value = $('usuario').value.trim().toLowerCase();
+  $('recuperacao-form').hidden = false; $('recuperacao-usuario').focus();
+};
+if ($('recuperacao-voltar')) $('recuperacao-voltar').onclick = () => {
+  $('recuperacao-form').hidden = true; $('login-form').hidden = false;
+  $('esqueci-senha').hidden = false; $('entrar-visitante').hidden = false;
+  $('recuperacao-status').textContent = '';
+};
+if ($('recuperacao-form')) $('recuperacao-form').onsubmit = async ev => {
+  ev.preventDefault();
+  const usuario = $('recuperacao-usuario').value.trim().toLowerCase();
+  if (!usuario) return;
+  $('recuperacao-enviar').disabled = true; $('recuperacao-status').textContent = 'Registrando o pedido…';
+  try {
+    const d = await api('recuperacao-senha-solicitar',
+      { usuario, contato: $('recuperacao-contato').value.trim() });
+    $('recuperacao-status').textContent = (d && d.mensagem) ||
+      'Pedido registrado. Em breve você receberá uma nova senha, após a análise do administrador.';
+    $('recuperacao-form').hidden = true; $('login-form').hidden = false;
+    $('esqueci-senha').hidden = false; $('entrar-visitante').hidden = false;
+    $('usuario').value = usuario;
+  } catch (e) { $('recuperacao-status').textContent = e.message; }
+  finally { $('recuperacao-enviar').disabled = false; }
+};
 if ($('sair-relatorios')) $('sair-relatorios').onclick = () => $('sair').click();
 $('sair').onclick = async () => {
   try { await api('sair'); } catch (e) {} // revoga o acesso salvo no servidor
@@ -3739,7 +3772,7 @@ $('saldo-form').onsubmit = async ev => {
    papel pastor E a senha atual a cada alteração; trocar senha/perfil ou
    desativar derruba as sessões daquele usuário (versaoAuth no backend). */
 const ROTULOS_PAPEL = { pastor:'Pastor · acesso total', tesoureira:'Tesoureira · lançar e relatórios', conselho:'Conselho · somente relatórios' };
-let usuariosAdmin = [], usuarioEditandoOriginal = '';
+let usuariosAdmin = [], recuperacoesAdmin = [], usuarioEditandoOriginal = '';
 function renderizarUsuarios() {
   const lista = $('usuarios-lista'); if (!lista) return;
   lista.innerHTML = usuariosAdmin.map(u =>
@@ -3752,12 +3785,53 @@ function renderizarUsuarios() {
   lista.querySelectorAll('[data-editar-usuario]').forEach(b =>
     b.onclick = () => editarUsuario(b.dataset.editarUsuario));
 }
+
+function renderizarRecuperacoes() {
+  const caixa = $('recuperacoes-pendentes'), lista = $('recuperacoes-lista');
+  if (!caixa || !lista) return;
+  caixa.hidden = !recuperacoesAdmin.length;
+  lista.innerHTML = recuperacoesAdmin.map(r =>
+    '<li class="usuario-item"><span class="usuario-info"><strong>' + esc(r.nome) + '</strong>' +
+    '<small>' + esc(r.usuario) + ' · ' + esc(ROTULOS_PAPEL[r.papel] || r.papel) +
+    (r.criadoEm ? ' · pedido em ' + esc(new Date(r.criadoEm).toLocaleString('pt-BR')) : '') +
+    (r.contato ? ' · contato: ' + esc(r.contato) : '') +
+    (r.mensagem ? ' · ' + esc(r.mensagem) : '') + '</small></span>' +
+    '<span class="recuperacao-acoes">' +
+    '<button type="button" class="secundario pequeno" data-recuperacao-analisar="' + esc(r.usuario) + '">Analisar e redefinir</button>' +
+    '<button type="button" class="secundario pequeno perigo-texto" data-recuperacao-recusar="' + esc(r.id) + '" data-usuario="' + esc(r.usuario) + '">Recusar pedido</button>' +
+    '</span></li>').join('');
+  lista.querySelectorAll('[data-recuperacao-analisar]').forEach(b => b.onclick = () => {
+    editarUsuario(b.dataset.recuperacaoAnalisar);
+    $('usuario-resultado').textContent = 'Pedido de recuperação: defina a senha nova e confirme com a sua senha atual para aprovar. Para não fazer, use “Recusar pedido”.';
+    $('usuario-senha').focus();
+  });
+  lista.querySelectorAll('[data-recuperacao-recusar]').forEach(b => b.onclick = async () => {
+    const senhaAtual = $('usuario-senha-atual').value;
+    if (!senhaAtual) {
+      $('usuario-resultado').textContent = 'Para recusar, confirme com a sua senha atual de pastor no formulário abaixo.';
+      $('usuario-senha-atual').focus(); return;
+    }
+    const ok = await confirmarAcao('Recusar pedido',
+      'Recusar o pedido de recuperação de "' + b.dataset.usuario + '"? A senha atual continua a mesma.',
+      'Recusar pedido', true);
+    if (!ok) return;
+    try {
+      const d = await api('recuperacao-senha-resolver',
+        { id: b.dataset.recuperacaoRecusar, usuario: b.dataset.usuario, senhaAtual });
+      recuperacoesAdmin = d.recuperacoes || []; renderizarRecuperacoes();
+      $('usuario-senha-atual').value = '';
+      $('usuario-resultado').textContent = 'Pedido recusado. Nenhuma senha foi trocada.';
+      mostrarToast('Pedido recusado.');
+    } catch (e) { $('usuario-resultado').textContent = e.message; }
+  });
+}
 async function carregarUsuarios() {
   if (papel !== 'pastor' || modoVisitante) return;
   $('usuarios-status').textContent = 'Carregando…';
   try {
     const d = await api('usuarios-listar');
-    usuariosAdmin = d.itens || [];
+    usuariosAdmin = d.itens || []; recuperacoesAdmin = d.recuperacoes || [];
+    renderizarRecuperacoes();
     $('usuarios-status').textContent = usuariosAdmin.length + ' usuário(s). Toque em Editar ou crie um novo abaixo.';
     renderizarUsuarios();
   } catch (e) { $('usuarios-status').textContent = e.message; }
@@ -3798,7 +3872,8 @@ if ($('usuario-form')) $('usuario-form').onsubmit = async ev => {
   $('usuario-salvar').disabled = true;
   try {
     const d = await api('usuario-salvar', dados);
-    usuariosAdmin = d.itens || usuariosAdmin; renderizarUsuarios();
+    usuariosAdmin = d.itens || usuariosAdmin; recuperacoesAdmin = d.recuperacoes || recuperacoesAdmin;
+    renderizarUsuarios(); renderizarRecuperacoes();
     $('usuario-senha').value = ''; $('usuario-senha-atual').value = '';
     if (d.relogar) {
       $('usuario-resultado').textContent = 'Sua senha foi trocada. Entre novamente com a senha nova.';
@@ -3823,7 +3898,8 @@ if ($('usuario-excluir')) $('usuario-excluir').onclick = async () => {
   if (!ok) return;
   try {
     const d = await api('usuario-excluir', { usuario: usuarioEditandoOriginal, senhaAtual });
-    usuariosAdmin = d.itens || usuariosAdmin; renderizarUsuarios();
+    usuariosAdmin = d.itens || usuariosAdmin; recuperacoesAdmin = d.recuperacoes || recuperacoesAdmin;
+    renderizarUsuarios(); renderizarRecuperacoes();
     limparFormularioUsuario();
     $('usuario-resultado').textContent = 'Usuário excluído.';
     mostrarToast('Usuário excluído.');
@@ -3834,10 +3910,33 @@ if ($('usuario-excluir')) $('usuario-excluir').onclick = async () => {
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20261226-tesouraria2-37';
+const VERSAO_APP = '20261226-tesouraria2-38';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });
+/* Novidades pontuadas: a cada atualização publicada, troque VERSAO_APP
+   e esta lista — a telinha aparece uma vez, após o login (nunca no
+   login limpo nem para o visitante). */
+const NOVIDADES_ATUALIZACAO = [
+  'Login limpo: só usuário, senha, recuperação e visitante.',
+  '“Esqueci minha senha”: o pedido fica pendente para o pastor analisar — a senha não é trocada automaticamente.',
+  'O pastor é avisado do pedido e pode aprovar redefinindo a senha ou recusar em Usuários e senhas.',
+  'Visitante continua só para conhecer o aplicativo, sem números nem dados reais.',
+  'Atualização forçada ao abrir e ao voltar ao aplicativo, com esta telinha de novidades.'
+];
+function mostrarNovidadesAtualizacao() {
+  if (modoVisitante || !$('novidades')) return;
+  try {
+    if (localStorage.getItem('tesouraria2-novidades-vista') === VERSAO_APP) return;
+  } catch (e) {}
+  $('novidades-lista').innerHTML = NOVIDADES_ATUALIZACAO.map(x => '<li>' + esc(x) + '</li>').join('');
+  $('novidades').hidden = false;
+  $('novidades-ok').focus();
+}
+if ($('novidades-ok')) $('novidades-ok').onclick = () => {
+  try { localStorage.setItem('tesouraria2-novidades-vista', VERSAO_APP); } catch (e) {}
+  $('novidades').hidden = true;
+};
 let registroSW = null, ultimaChecagemSW = 0, recarregandoPorAtualizacao = false;
 function aplicarAtualizacaoSW() {
   // Manda a versão nova assumir; o controllerchange recarrega uma vez.
@@ -3882,7 +3981,7 @@ if ('serviceWorker' in navigator) {
     // Versão nova assumiu. Ao abrir (primeiros 20s) ou com a tela oculta,
     // recarrega direto; no meio do uso, só avisa — não perde linha digitada.
     if (!tinhaControlador || recarregandoPorAtualizacao) return;
-    if (Date.now() - abertoEm > 20000 && document.visibilityState === 'visible') {
+    if (Date.now() - abertoEm > 60000 && document.visibilityState === 'visible' && $('login').hidden) {
       const a = $('aviso'); a.hidden = false;
       a.innerHTML = '✨ Nova versão disponível. <button type="button" id="aviso-atualizar">Atualizar agora</button>';
       const b = $('aviso-atualizar'); if (b) b.onclick = () => location.reload();
@@ -3904,22 +4003,22 @@ if ('serviceWorker' in navigator) {
       const w = reg.installing; if (!w) return;
       w.addEventListener('statechange', () => {
         if (w.state === 'installed' && navigator.serviceWorker.controller) {
-          // Baixada durante o uso: avisa e o botão aplica de verdade
-          // (skipWaiting), não só recarrega a versão velha.
-          const a = $('aviso'); a.hidden = false;
-          a.innerHTML = '✨ Nova versão disponível. <button type="button" id="aviso-atualizar">Atualizar agora</button>';
-          const b = $('aviso-atualizar'); if (b) b.onclick = () => { if (!aplicarAtualizacaoSW()) location.reload(); };
+          // Força a atualização: a versão baixada assume na hora
+          // (skipWaiting). O controllerchange recarrega ao abrir/voltar;
+          // no meio de uma digitação, avisa para não perder a linha.
+          aplicarAtualizacaoSW();
         }
       });
     });
   }).catch(() => {});
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checarAtualizacaoSW(false); });
-  window.addEventListener('focus', () => checarAtualizacaoSW(false));
-  window.addEventListener('pageshow', () => checarAtualizacaoSW(false));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checarAtualizacaoSW(true); });
+  window.addEventListener('focus', () => checarAtualizacaoSW(true));
+  window.addEventListener('pageshow', () => checarAtualizacaoSW(true));
+  setInterval(() => checarAtualizacaoSW(true), 5 * 60 * 1000); // força checagem periódica
 }
 }
 
-/* Backup diário (atualização 37): status/ativar/agora, só pastor. */
+/* Backup diário (atualização 38): status/ativar/agora, só pastor. */
 async function carregarBackupStatus() {
   const el = $('backup-status'); if (!el) return;
   try {

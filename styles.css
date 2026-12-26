@@ -907,3 +907,17 @@ span.barra-rec{background:linear-gradient(90deg,#56ccf2,#1565d8)}
   .barra,.topo .pilula,.olho,.toast,.aviso{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:rgba(255,255,255,.96)!important}
   :root[data-tema=escuro] .barra{background:rgba(28,28,30,.97)!important}
   .toast,.aviso{background:#0a2540!important}}
+
+/* Atualização 38 — login limpo + recuperação de senha para análise */
+body.na-tela-login .barra,body.na-tela-login #topo-mais{display:none!important}
+.login-limpo{max-width:460px;margin:28px auto}
+.login-link{display:block;margin:14px auto 0;border:0;background:none;color:#0b63ce;font-weight:700;min-height:44px;padding:8px 12px;cursor:pointer}
+:root[data-tema=escuro] .login-link{color:#62a8ff}
+.visitante-tour{display:block;width:100%;min-height:52px;margin-top:18px;border:1px solid #0e4d6455;border-radius:999px;background:transparent;color:inherit;font-weight:700;cursor:pointer}
+.login-status{min-height:22px;text-align:center;line-height:1.45}
+.recuperacoes-pendentes{margin:16px 0;padding:16px;border:2px solid #c9a24b;border-radius:20px;background:#c9a24b1f}
+.recuperacoes-pendentes h3{margin:0 0 10px}
+.recuperacao-acoes{display:flex;flex-wrap:wrap;gap:8px}
+
+.novidades-caixa ul{margin:12px 0 18px;padding-left:22px;line-height:1.55;text-align:left}
+.novidades-caixa li{margin:7px 0}
