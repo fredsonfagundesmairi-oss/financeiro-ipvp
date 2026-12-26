@@ -189,6 +189,135 @@ function contarPastoresAtivos_(mapa) {
     return mapa[k] && mapa[k].papel === 'pastor' && mapa[k].ativo !== false;
   }).length;
 }
+// Recuperação de senha (atualização 38): o pedido NÃO troca a senha.
+// Fica pendente para o pastor analisar; ele é avisado por e-mail na hora
+// e vê o pedido ao entrar (Painel) e em Usuários e senhas. Só depois da
+// análise ele redefine (ou recusa) — nada é automático.
+var RECUPERACOES_SENHA_PROP = 'recuperacoes_senha_json';
+var RECUPERACAO_MENSAGEM = 'Pedido registrado. Em breve você receberá uma nova senha, após a análise do administrador.';
+function recuperacoesSenha_() {
+  try {
+    var lista = JSON.parse(PropertiesService.getScriptProperties()
+      .getProperty(RECUPERACOES_SENHA_PROP) || '[]');
+    return Array.isArray(lista) ? lista.filter(function (x) { return x && x.usuario; }) : [];
+  } catch (e) { return []; }
+}
+function salvarRecuperacoesSenha_(lista) {
+  PropertiesService.getScriptProperties().setProperty(
+    RECUPERACOES_SENHA_PROP, JSON.stringify((lista || []).slice(-50)));
+}
+function limparRecuperacaoSenha_(login) {
+  login = normalizarLogin_(login);
+  var lista = recuperacoesSenha_();
+  var nova = lista.filter(function (x) { return x.usuario !== login; });
+  if (nova.length !== lista.length) salvarRecuperacoesSenha_(nova);
+}
+function recuperacoesPendentes_() {
+  var mapa = usuarios_();
+  return recuperacoesSenha_().map(function (x) {
+    var u = mapa[x.usuario] || {};
+    return { id: String(x.id || ''), usuario: x.usuario,
+      nome: String(u.nome || x.nome || x.usuario), papel: String(u.papel || x.papel || ''),
+      contato: String(x.contato || ''), mensagem: String(x.mensagem || ''),
+      criadoEm: String(x.criadoEm || ''), atualizadoEm: String(x.atualizadoEm || x.criadoEm || ''),
+      tentativas: Number(x.tentativas) || 1 };
+  }).sort(function (a, b) { return String(b.atualizadoEm).localeCompare(String(a.atualizadoEm)); });
+}
+function avisarPastorRecuperacao_(pedido) {
+  var destino = '';
+  try { destino = String(EMAIL_PASTOR || '').trim(); } catch (e) {}
+  if (!destino) { try { destino = emailPadraoLembretes_(); } catch (e) {} }
+  if (!destino) return false;
+  var quando = Utilities.formatDate(new Date(), 'America/Bahia', 'dd/MM/yyyy HH:mm');
+  MailApp.sendEmail({
+    to: destino,
+    subject: '[Tesouraria IPVP] Pedido de recuperação de senha — ' + pedido.usuario,
+    body: 'Fredson, chegou um pedido de recuperação de senha na Tesouraria IPVP 2.0.\n\n' +
+      'Usuário: ' + pedido.usuario + '\nNome: ' + pedido.nome +
+      '\nPerfil: ' + pedido.papel + '\nData/hora: ' + quando +
+      (pedido.contato ? '\nContato informado: ' + pedido.contato : '') +
+      (pedido.mensagem ? '\nMensagem: ' + pedido.mensagem : '') +
+      '\n\nA senha NÃO foi trocada automaticamente. Analise se faz ou não uma nova senha: ' +
+      'abra a Tesouraria IPVP 2.0, entre como pastor e vá em Mais > Usuários e senhas. ' +
+      'Lá o pedido fica pendente para redefinir ou recusar.',
+    name: 'Tesouraria IPVP 2.0'
+  });
+  return true;
+}
+function solicitarRecuperacaoSenha_(req) {
+  // Resposta sempre igual, exista ou não o usuário: não revela cadastros.
+  var resposta = { recebido: true, mensagem: RECUPERACAO_MENSAGEM };
+  var login = normalizarLogin_(req && req.usuario);
+  if (!/^[a-z0-9._-]{3,30}$/.test(login)) return resposta;
+  var contato = String((req && req.contato) || '').replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .trim().replace(/\s+/g, ' ').slice(0, 120);
+  var mensagem = String((req && req.mensagem) || '').replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .trim().replace(/\s+/g, ' ').slice(0, 300);
+  // Freio anti-spam por usuário: no máximo um aviso a cada 10 minutos.
+  var chaveFreio = 'recuperacao_freio_' + hash_(login);
+  try {
+    if (CacheService.getScriptCache().get(chaveFreio)) return resposta;
+    CacheService.getScriptCache().put(chaveFreio, '1', 600);
+  } catch (e) {}
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var u = usuarios_()[login];
+    if (!u || u.ativo === false || PAPEIS.indexOf(u.papel) < 0) return resposta;
+    var lista = recuperacoesSenha_();
+    var agora = new Date(), agoraISO = agora.toISOString();
+    var pedido = null;
+    for (var i = 0; i < lista.length; i++) {
+      if (lista[i].usuario === login) { pedido = lista[i]; break; }
+    }
+    var avisar = false;
+    if (pedido) {
+      var ultimoAviso = Date.parse(pedido.ultimoAvisoEm || pedido.criadoEm || '') || 0;
+      pedido.contato = contato || pedido.contato || '';
+      pedido.mensagem = mensagem || pedido.mensagem || '';
+      pedido.atualizadoEm = agoraISO;
+      pedido.tentativas = (Number(pedido.tentativas) || 1) + 1;
+      avisar = agora.getTime() - ultimoAviso >= 24 * 60 * 60 * 1000;
+    } else {
+      pedido = { id: Utilities.getUuid(), usuario: login,
+        nome: String(u.nome || login), papel: u.papel, contato: contato,
+        mensagem: mensagem, criadoEm: agoraISO, atualizadoEm: agoraISO, tentativas: 1 };
+      lista.push(pedido);
+      avisar = true;
+    }
+    pedido.nome = String(u.nome || login); pedido.papel = u.papel;
+    salvarRecuperacoesSenha_(lista);
+    if (avisar) {
+      try {
+        if (avisarPastorRecuperacao_(pedido)) {
+          pedido.ultimoAvisoEm = agoraISO;
+          salvarRecuperacoesSenha_(lista);
+        }
+      } catch (e) { /* pedido continua pendente no app mesmo sem e-mail */ }
+    }
+    registrarAdmin_({ nome: 'Sistema' }, 'Pedido de recuperação de senha',
+      login + ' · ' + pedido.nome + ' · aguardando análise do pastor');
+    return resposta;
+  } finally { lock.releaseLock(); }
+}
+function resolverRecuperacaoSenha_(sessao, req) {
+  confirmarSenhaPastor_(sessao, req && req.senhaAtual);
+  var id = String((req && req.id) || '');
+  var login = normalizarLogin_(req && req.usuario);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var lista = recuperacoesSenha_();
+    var nova = lista.filter(function (x) {
+      return id ? String(x.id || '') !== id : x.usuario !== login;
+    });
+    if (nova.length === lista.length) throw new Error('Pedido não encontrado. Atualize a lista.');
+    salvarRecuperacoesSenha_(nova);
+    registrarAdmin_(sessao, 'Pedido de recuperação recusado/concluído',
+      (login || id) + ' · analisado pelo pastor, sem troca automática de senha');
+    return { resolvido: true, recuperacoes: recuperacoesPendentes_() };
+  } finally { lock.releaseLock(); }
+}
 function usuariosListar_(sessao) {
   var mapa = usuarios_();
   var props = PropertiesService.getScriptProperties();
@@ -198,7 +327,7 @@ function usuariosListar_(sessao) {
       ativo: u.ativo !== false, temSenha: !!props.getProperty('hash_' + login),
       ehVoce: login === sessao.usuario };
   });
-  return { itens: itens, papeis: PAPEIS.slice() };
+  return { itens: itens, papeis: PAPEIS.slice(), recuperacoes: recuperacoesPendentes_() };
 }
 function usuarioSalvar_(sessao, req) {
   confirmarSenhaPastor_(sessao, req.senhaAtual);
@@ -250,7 +379,7 @@ function usuarioSalvar_(sessao, req) {
       revogarAcessosSalvosDoUsuario_(original);
       loginLimparFalhas_(original);
     }
-    if (senhaNova) definirSenhaUsuario_(login, senhaNova);
+    if (senhaNova) { definirSenhaUsuario_(login, senhaNova); limparRecuperacaoSenha_(login); if (original) limparRecuperacaoSenha_(original); }
     mapa[login] = { nome: nome, papel: papel, ativo: ativo,
       versaoAuth: (anterior.versaoAuth || 1) + (mudouAcesso && existente ? 1 : 0),
       criadoEm: anterior.criadoEm || agora, atualizadoEm: agora };
@@ -263,7 +392,8 @@ function usuarioSalvar_(sessao, req) {
     return { usuario: login, nome: nome, papel: papel, ativo: ativo,
       // Trocar a própria senha derruba as sessões (inclusive esta):
       // o app pede login de novo com a senha nova.
-      relogar: !!(ehVoce && senhaNova), itens: usuariosListar_(sessao).itens };
+      relogar: !!(ehVoce && senhaNova), itens: usuariosListar_(sessao).itens,
+      recuperacoes: recuperacoesPendentes_() };
   } finally { lock.releaseLock(); }
 }
 function usuarioExcluir_(sessao, req) {
@@ -286,9 +416,10 @@ function usuarioExcluir_(sessao, req) {
     props.deleteProperty('hash_' + login);
     revogarAcessosSalvosDoUsuario_(login);
     loginLimparFalhas_(login);
+    limparRecuperacaoSenha_(login);
     registrarAdmin_(sessao, 'Usuário excluído',
       login + ' · ' + String(existente.nome || '') + ' · perfil ' + existente.papel);
-    return { usuario: login, excluido: true, itens: usuariosListar_(sessao).itens };
+    return { usuario: login, excluido: true, itens: usuariosListar_(sessao).itens, recuperacoes: recuperacoesPendentes_() };
   } finally { lock.releaseLock(); }
 }
 
@@ -296,6 +427,7 @@ function doPost(e) {
   try {
     var req = JSON.parse(e.postData.contents);
     if (req.acao === 'login') return json_({ ok: true, dados: login_(req.usuario, req.senha, !!req.salvar) });
+    if (req.acao === 'recuperacao-senha-solicitar') return json_({ ok: true, dados: solicitarRecuperacaoSenha_(req) });
     var sessao = validarToken_(req.token);
     if (req.acao === 'sair') { revogarToken_(req.token); return json_({ ok: true, dados: { saiu: true } }); }
     switch (req.acao) {
@@ -313,6 +445,7 @@ function doPost(e) {
       case 'usuarios-listar': exigir_(sessao, ['pastor']); return json_({ ok: true, dados: usuariosListar_(sessao) });
       case 'usuario-salvar': exigir_(sessao, ['pastor']); return json_({ ok: true, dados: usuarioSalvar_(sessao, req) });
       case 'usuario-excluir': exigir_(sessao, ['pastor']); return json_({ ok: true, dados: usuarioExcluir_(sessao, req) });
+      case 'recuperacao-senha-resolver': exigir_(sessao, ['pastor']); return json_({ ok: true, dados: resolverRecuperacaoSenha_(sessao, req) });
       // Todo o resto: tesoureira e pastor (servidor barra o conselho).
       case 'dizimos':      exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: dizimos_() });
       case 'compromissos': exigir_(sessao, ['tesoureira', 'pastor']); return json_({ ok: true, dados: compromissos_() });
@@ -958,6 +1091,7 @@ function painel_(sessao) {
   };
   // Conselho: servidor NÃO envia dados de lançamento, só totais/relatórios.
   if (sessao.papel !== 'conselho') { base.ultimos = calc.agg.ultimos || []; garantirBackupDiario_(); }
+  if (sessao.papel === 'pastor') base.recuperacoesPendentes = recuperacoesPendentes_().length;
   return base;
 }
 
