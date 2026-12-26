@@ -921,3 +921,10 @@ body.na-tela-login .barra,body.na-tela-login #topo-mais{display:none!important}
 
 .novidades-caixa ul{margin:12px 0 18px;padding-left:22px;line-height:1.55;text-align:left}
 .novidades-caixa li{margin:7px 0}
+
+/* Histórico 2026 em PDF (consulta; pastor/tesoureira) */
+.hist-pdf{margin-top:26px;border-top:2px solid #c9a24b66;padding-top:6px}
+.hist-pdf .lista li{flex-wrap:wrap}
+.hist-pdf .item-texto{flex:1;min-width:200px}
+.hist-pdf .item-texto span{font-weight:700}
+.hist-pdf .item-texto small{display:block;opacity:.75;margin-top:2px}

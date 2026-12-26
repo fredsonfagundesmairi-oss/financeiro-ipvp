@@ -3627,7 +3627,50 @@ if ($('doc-envio-botao')) $('doc-envio-botao').onclick = async () => {
 
 
 /* ---------------- Histórico 2026 (relatório; conselho pode ver) ---------------- */
+let listaHistoricoPdf = [];
+async function carregarHistoricoPdf() {
+  const area = $('hist-pdf'); if (!area) return;
+  // PDF lançamento por lançamento: só pastor/tesoureira (backend também barra).
+  if (modoVisitante || ehConselho()) { area.hidden = true; return; }
+  area.hidden = false;
+  $('hist-pdf-status').textContent = 'Carregando os PDFs de 2026…';
+  try {
+    const d = await api('documentos', { ano: '2026', busca: 'Relatório 2026', limite: 20 });
+    listaHistoricoPdf = ((d && d.itens) || []).filter(x =>
+      /relat[óo]rio 2026/i.test(x.nome || '') && /entradas|despesas/i.test(x.nome || ''))
+      .sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
+    $('hist-pdf-status').textContent = listaHistoricoPdf.length
+      ? listaHistoricoPdf.length + ' relatório(s) de 2026 guardado(s) para consulta.'
+      : 'Nenhum PDF de 2026 encontrado ainda.';
+    $('hist-pdf-lista').innerHTML = listaHistoricoPdf.map((doc, i) =>
+      '<li><div class="item-texto"><span>' + esc(doc.nome) + '</span>' +
+      '<small class="muted">' + esc(doc.descricao || 'Histórico 2026 em PDF') + '</small></div>' +
+      '<div class="item-acoes">' +
+      '<button type="button" class="botao-mini" data-hist-pdf-abrir="' + i + '">Abrir PDF</button>' +
+      '<button type="button" class="botao-mini" data-hist-pdf-baixar="' + i + '">Baixar</button>' +
+      '</div></li>').join('');
+    $('hist-pdf-lista').querySelectorAll('[data-hist-pdf-abrir]').forEach(b => b.onclick = async () => {
+      // Abre pelo backend (base64): não depende de login no Drive.
+      const doc = listaHistoricoPdf[Number(b.dataset.histPdfAbrir)];
+      const janela = window.open('', '_blank');
+      try {
+        const d = await conteudoDocumento(doc);
+        const url = URL.createObjectURL(new Blob([base64ParaBytes(d.base64)],
+          { type: d.mime || doc.mime || 'application/pdf' }));
+        if (janela) janela.location = url; else window.open(url, '_blank', 'noopener');
+        setTimeout(() => URL.revokeObjectURL(url), 120000);
+      } catch (e) {
+        if (janela) janela.close();
+        $('hist-pdf-status').textContent = e.message;
+      }
+    });
+    $('hist-pdf-lista').querySelectorAll('[data-hist-pdf-baixar]').forEach(b => b.onclick = () =>
+      baixarDocumento(listaHistoricoPdf[Number(b.dataset.histPdfBaixar)])
+        .catch(e => { $('hist-pdf-status').textContent = e.message; }));
+  } catch (e) { $('hist-pdf-status').textContent = e.message; }
+}
 async function carregarHistorico() {
+  carregarHistoricoPdf().catch(() => {});
   $('hist-status').textContent = 'Carregando…';
   try {
     dadosHistorico = await api('historico-2026');
@@ -3910,7 +3953,7 @@ if ($('usuario-excluir')) $('usuario-excluir').onclick = async () => {
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20261226-tesouraria2-38';
+const VERSAO_APP = '20261226-tesouraria2-39';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });
@@ -3918,11 +3961,9 @@ document.querySelectorAll('[data-versao-app]').forEach(el => {
    e esta lista — a telinha aparece uma vez, após o login (nunca no
    login limpo nem para o visitante). */
 const NOVIDADES_ATUALIZACAO = [
-  'Login limpo: só usuário, senha, recuperação e visitante.',
-  '“Esqueci minha senha”: o pedido fica pendente para o pastor analisar — a senha não é trocada automaticamente.',
-  'O pastor é avisado do pedido e pode aprovar redefinindo a senha ou recusar em Usuários e senhas.',
-  'Visitante continua só para conhecer o aplicativo, sem números nem dados reais.',
-  'Atualização forçada ao abrir e ao voltar ao aplicativo, com esta telinha de novidades.'
+  'Histórico 2026 em PDF: em Relatórios → Histórico 2026, o campo “Histórico em PDF” guarda para consulta os relatórios completos de todas as entradas e de todas as despesas de 2026.',
+  'Toque em Abrir para ver o PDF ou em Baixar para guardar no aparelho. Os arquivos ficam no Drive, na pasta Tesouraria IPVP 2.0 — Documentos / 2026.',
+  'Por terem lançamento por lançamento, os PDFs só aparecem para pastor e tesoureira — Conselho e visitante não veem.'
 ];
 function mostrarNovidadesAtualizacao() {
   if (modoVisitante || !$('novidades')) return;
