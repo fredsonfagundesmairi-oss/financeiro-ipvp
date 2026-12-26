@@ -7,11 +7,11 @@
 <meta name="application-name" content="Tesouraria IPVP 2.0">
 <meta name="apple-mobile-web-app-title" content="Tesouraria">
 <title>Tesouraria IPVP 2.0 — Versão 2.0 · 2027</title>
-<link rel="manifest" href="manifest.webmanifest?v=20261226-tesouraria2-40">
-<link rel="apple-touch-icon" href="icone-180.png?v=20261226-tesouraria2-40">
-<link rel="icon" href="icone-192.png?v=20261226-tesouraria2-40">
+<link rel="manifest" href="manifest.webmanifest?v=20261226-tesouraria2-41">
+<link rel="apple-touch-icon" href="icone-180.png?v=20261226-tesouraria2-41">
+<link rel="icon" href="icone-192.png?v=20261226-tesouraria2-41">
 <script>try{var t=localStorage.getItem('tesouraria2-tema');if(t==='escuro')document.documentElement.dataset.tema='escuro';}catch(e){}</script>
-<link rel="stylesheet" href="styles.css?v=20261226-tesouraria2-40">
+<link rel="stylesheet" href="styles.css?v=20261226-tesouraria2-41">
 </head>
 <body class="na-tela-login">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -51,12 +51,21 @@
       <label class="salvar-acesso"><input id="salvar-senha" type="checkbox"> <span>Salvar neste aparelho</span></label>
       <button id="entrar" type="submit" class="primario">Entrar</button>
     </form>
-    <button type="button" id="esqueci-senha" class="login-link">Esqueci minha senha</button>
+    <button type="button" id="esqueci-senha" class="login-link">Esqueceu a senha? Clique aqui</button>
     <form id="recuperacao-form" hidden>
+      <p class="login-ajuda">Pastor: enviamos um código de 6 dígitos para o e-mail cadastrado do administrador. Outros usuários: o pedido vai para análise do pastor.</p>
       <label>Usuário <input id="recuperacao-usuario" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30" required></label>
-      <label>Contato para receber a nova senha <input id="recuperacao-contato" autocomplete="off" maxlength="120" placeholder="WhatsApp ou e-mail (opcional)"></label>
-      <button type="submit" id="recuperacao-enviar" class="primario">Solicitar nova senha</button>
+      <label>Contato para receber a nova senha <input id="recuperacao-contato" autocomplete="off" maxlength="120" placeholder="WhatsApp ou e-mail (opcional, exceto pastor)"></label>
+      <button type="submit" id="recuperacao-enviar" class="primario">Continuar</button>
       <button type="button" id="recuperacao-voltar" class="login-link">Voltar</button>
+    </form>
+    <form id="recuperacao-codigo-form" hidden>
+      <p class="login-ajuda">Digite o código enviado ao e-mail cadastrado do pastor. Ele vale por 15 minutos.</p>
+      <label>Código de 6 dígitos <input id="recuperacao-codigo" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+      <label>Nova senha <input id="recuperacao-nova-senha" type="password" autocomplete="new-password" maxlength="128" required></label>
+      <label>Repita a nova senha <input id="recuperacao-nova-senha2" type="password" autocomplete="new-password" maxlength="128" required></label>
+      <button type="submit" id="recuperacao-redefinir" class="primario">Redefinir senha do pastor</button>
+      <button type="button" id="recuperacao-codigo-voltar" class="login-link">Voltar</button>
     </form>
     <p id="recuperacao-status" class="login-status" role="status"></p>
     <button type="button" id="entrar-visitante" class="visitante-tour">Entrar como visitante</button>
@@ -564,7 +573,7 @@
   <section id="mais" hidden>
     <div class="cartao"><div class="cabecalho-cartao"><h2>Mais</h2><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
       <p id="mais-quem" class="muted"></p>
-      <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 40</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
+      <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 41</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
       <button type="button" id="mais-compartilhar" class="atalho-destaque atalho-mais"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-compartilhar"/></svg></span><span><strong>Compartilhar o aplicativo</strong><small>Enviar o link da Tesouraria IPVP 2.0 — sem números, dados ou senha</small></span><span aria-hidden="true">›</span></button>
       <button type="button" id="mais-saldo-abertura" class="atalho-destaque atalho-mais" data-atalho="saldo-abertura" hidden><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-saldo"/></svg></span><span><strong>Saldo 2026 — abertura de 2027</strong><small>Só pastor · preparado para a virada do ano (01/01/2027)</small></span><span aria-hidden="true">›</span></button>
       <div id="mais-backup" class="cartao" hidden><strong>Backup diário</strong><p id="backup-status" class="muted">Verificando…</p><p class="muted">Cada lançamento grava na hora na planilha do Drive. Às 23h, um backup completo e recuperável é salvo em “Tesouraria IPVP 2.0 — Backups” (planilhas, documentos, comprovantes, vínculos e configurações), substituindo sempre o anterior: fica somente o mais recente.</p><button type="button" id="backup-ativar">Ativar backup diário</button> <button type="button" id="backup-agora">Fazer backup agora</button></div>
@@ -623,6 +632,6 @@
   <button data-tela="recibos" id="nav-recibos"><span class="icone" aria-hidden="true"><svg><use href="#i-recibos"/></svg></span>Recibos</button>
   <button data-tela="relatorios" id="nav-relatorios"><span class="icone" aria-hidden="true"><svg><use href="#i-relatorios"/></svg></span>Relatórios</button>
 </nav>
-<script src="app.js?v=20261226-tesouraria2-40"></script>
+<script src="app.js?v=20261226-tesouraria2-41"></script>
 </body>
 </html>

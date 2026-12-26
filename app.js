@@ -1903,6 +1903,33 @@ async function carregar() {
   mostrarNovidadesAtualizacao();
   if (!modoVisitante) carregarCompromissos().catch(() => {}); // faixa de pagamento amanhã no Painel
 }
+/* Mostrar/ocultar senha (atualização 41): botão de olho em todo campo
+   de senha. Começa oculto; tocar mostra só enquanto a pessoa confere. */
+function instalarMostrarSenha() {
+  document.querySelectorAll('input[type="password"]').forEach(campo => {
+    if (campo.dataset.mostrarSenhaInstalado) return;
+    campo.dataset.mostrarSenhaInstalado = '1';
+    const caixa = document.createElement('span');
+    caixa.className = 'campo-senha';
+    campo.parentNode.insertBefore(caixa, campo);
+    caixa.appendChild(campo);
+    const botao = document.createElement('button');
+    botao.type = 'button'; botao.className = 'mostrar-senha';
+    botao.textContent = 'Mostrar';
+    botao.setAttribute('aria-label', 'Mostrar senha');
+    botao.setAttribute('aria-pressed', 'false');
+    botao.onclick = () => {
+      const mostrar = campo.type === 'password';
+      campo.type = mostrar ? 'text' : 'password';
+      botao.textContent = mostrar ? 'Ocultar' : 'Mostrar';
+      botao.setAttribute('aria-label', mostrar ? 'Ocultar senha' : 'Mostrar senha');
+      botao.setAttribute('aria-pressed', mostrar ? 'true' : 'false');
+      campo.focus();
+    };
+    caixa.appendChild(botao);
+  });
+}
+instalarMostrarSenha();
 $('login-form').onsubmit = async ev => {
   ev.preventDefault();
   $('login-erro').textContent = '';
@@ -1929,7 +1956,7 @@ if ($('esqueci-senha')) $('esqueci-senha').onclick = () => {
   $('recuperacao-form').hidden = false; $('recuperacao-usuario').focus();
 };
 if ($('recuperacao-voltar')) $('recuperacao-voltar').onclick = () => {
-  $('recuperacao-form').hidden = true; $('login-form').hidden = false;
+  $('recuperacao-form').hidden = true; $('recuperacao-codigo-form').hidden = true; $('login-form').hidden = false;
   $('esqueci-senha').hidden = false; $('entrar-visitante').hidden = false;
   $('recuperacao-status').textContent = '';
 };
@@ -1943,11 +1970,45 @@ if ($('recuperacao-form')) $('recuperacao-form').onsubmit = async ev => {
       { usuario, contato: $('recuperacao-contato').value.trim() });
     $('recuperacao-status').textContent = (d && d.mensagem) ||
       'Pedido registrado. Em breve você receberá uma nova senha, após a análise do administrador.';
-    $('recuperacao-form').hidden = true; $('login-form').hidden = false;
-    $('esqueci-senha').hidden = false; $('entrar-visitante').hidden = false;
+    $('recuperacao-form').hidden = true;
     $('usuario').value = usuario;
+    if (d && d.etapa === 'codigo') {
+      $('recuperacao-codigo-form').hidden = false;
+      $('recuperacao-codigo').focus();
+    } else {
+      $('login-form').hidden = false;
+      $('esqueci-senha').hidden = false; $('entrar-visitante').hidden = false;
+    }
   } catch (e) { $('recuperacao-status').textContent = e.message; }
   finally { $('recuperacao-enviar').disabled = false; }
+};
+if ($('recuperacao-codigo-voltar')) $('recuperacao-codigo-voltar').onclick = () => {
+  $('recuperacao-codigo-form').hidden = true; $('login-form').hidden = false;
+  $('esqueci-senha').hidden = false; $('entrar-visitante').hidden = false;
+  $('recuperacao-status').textContent = '';
+};
+if ($('recuperacao-codigo-form')) $('recuperacao-codigo-form').onsubmit = async ev => {
+  ev.preventDefault();
+  const usuario = $('recuperacao-usuario').value.trim().toLowerCase();
+  const senhaNova = $('recuperacao-nova-senha').value;
+  if (senhaNova !== $('recuperacao-nova-senha2').value) {
+    $('recuperacao-status').textContent = 'As senhas novas não conferem. Digite a mesma senha nos dois campos.';
+    return;
+  }
+  $('recuperacao-redefinir').disabled = true;
+  $('recuperacao-status').textContent = 'Conferindo o código…';
+  try {
+    const d = await api('recuperacao-pastor-redefinir',
+      { usuario, codigo: $('recuperacao-codigo').value.trim(), senhaNova });
+    $('recuperacao-status').textContent = (d && d.mensagem) ||
+      'Senha do pastor redefinida. Entre com a nova senha.';
+    $('recuperacao-codigo-form').hidden = true; $('login-form').hidden = false;
+    $('esqueci-senha').hidden = false; $('entrar-visitante').hidden = false;
+    $('usuario').value = usuario; $('senha').value = '';
+    $('recuperacao-codigo').value = ''; $('recuperacao-nova-senha').value = '';
+    $('recuperacao-nova-senha2').value = ''; $('senha').focus();
+  } catch (e) { $('recuperacao-status').textContent = e.message; }
+  finally { $('recuperacao-redefinir').disabled = false; }
 };
 /* Sair rápido pelo topo (atualização 40): mesmo caminho do botão em
    Mais e do Conselho em Relatórios — revoga o acesso salvo e volta
@@ -3994,7 +4055,7 @@ if ($('usuario-excluir')) $('usuario-excluir').onclick = async () => {
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20261226-tesouraria2-40';
+const VERSAO_APP = '20261226-tesouraria2-41';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });
@@ -4002,9 +4063,10 @@ document.querySelectorAll('[data-versao-app]').forEach(el => {
    e esta lista — a telinha aparece uma vez, após o login (nunca no
    login limpo nem para o visitante). */
 const NOVIDADES_ATUALIZACAO = [
-  'Botão Sair no topo: agora dá para sair de qualquer tela, sem precisar ir em Mais.',
-  'Compartilhar o aplicativo: toque no botão de compartilhar no topo (ou em Mais → Compartilhar o aplicativo) para enviar o link a outra pessoa.',
-  'O compartilhamento manda só o link do aplicativo — nenhum número, dado ou senha vai junto. Quem receber pode entrar como visitante para conhecer.'
+  'Mostrar senha: toque em Mostrar ao lado do campo para conferir a senha digitada; toque em Ocultar para esconder de novo.',
+  'Esqueceu a senha? Clique aqui: o pastor recebe um código de 6 dígitos no e-mail cadastrado para redefinir a própria senha.',
+  'O código do pastor vale por 15 minutos, só pode ser usado uma vez e as sessões anteriores são encerradas ao trocar a senha.',
+  'Outros usuários continuam pedindo recuperação para análise do pastor, sem troca automática.'
 ];
 function mostrarNovidadesAtualizacao() {
   if (modoVisitante || !$('novidades')) return;
