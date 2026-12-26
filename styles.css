@@ -928,3 +928,27 @@ body.na-tela-login .barra,body.na-tela-login #topo-mais{display:none!important}
 .hist-pdf .item-texto{flex:1;min-width:200px}
 .hist-pdf .item-texto span{font-weight:700}
 .hist-pdf .item-texto small{display:block;opacity:.75;margin-top:2px}
+
+/* Atualização 40 — Sair rápido no topo + Compartilhar o aplicativo.
+   Pílulas de vidro iguais às do topo; Sair sempre com rótulo,
+   Compartilhar com rótulo em tela maior e só ícone no celular.
+   Na tela de login os dois somem (login limpo, atualização 38). */
+body.na-tela-login #topo-sair,body.na-tela-login #topo-compartilhar{display:none!important}
+.topo{gap:8px}
+.topo .pilula{width:48px;height:48px}
+.topo .pilula.topo-acao{width:auto;padding:0 14px;display:inline-flex;align-items:center;gap:7px;
+  color:#fff;font-weight:700;font-size:15px}
+.topo-acao .icone svg{width:21px;height:21px}
+.topo-compartilhar{margin-left:auto}
+.topo-mais{margin-left:0}
+@media (max-width:899px){
+  .topo-compartilhar .topo-acao-rotulo{display:none}
+  .topo .pilula.topo-compartilhar{width:48px;padding:0;justify-content:center}
+}
+@media (max-width:640px){
+  /* Depois de entrar, o nome do app fica e a logo sai no celular,
+     para Sair/Compartilhar/•••/tema caberem sem apertar. */
+  body:not(.na-tela-login) .topo .logo{display:none}
+  .topo-nome strong{font-size:15px}
+  .topo .pilula.topo-sair{padding:0 12px}
+}

@@ -7,11 +7,11 @@
 <meta name="application-name" content="Tesouraria IPVP 2.0">
 <meta name="apple-mobile-web-app-title" content="Tesouraria">
 <title>Tesouraria IPVP 2.0 — Versão 2.0 · 2027</title>
-<link rel="manifest" href="manifest.webmanifest?v=20261226-tesouraria2-39">
-<link rel="apple-touch-icon" href="icone-180.png?v=20261226-tesouraria2-39">
-<link rel="icon" href="icone-192.png?v=20261226-tesouraria2-39">
+<link rel="manifest" href="manifest.webmanifest?v=20261226-tesouraria2-40">
+<link rel="apple-touch-icon" href="icone-180.png?v=20261226-tesouraria2-40">
+<link rel="icon" href="icone-192.png?v=20261226-tesouraria2-40">
 <script>try{var t=localStorage.getItem('tesouraria2-tema');if(t==='escuro')document.documentElement.dataset.tema='escuro';}catch(e){}</script>
-<link rel="stylesheet" href="styles.css?v=20261226-tesouraria2-39">
+<link rel="stylesheet" href="styles.css?v=20261226-tesouraria2-40">
 </head>
 <body class="na-tela-login">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -31,11 +31,13 @@
 <symbol id="i-historico" viewBox="0 0 24 24"><path d="M4 4v6h6"/><path d="M4.5 10a8 8 0 1 1-1 5"/><path d="M12 8v4l3 2"/></symbol>
 <symbol id="i-saldo" viewBox="0 0 24 24"><path d="M4 8a3 3 0 0 1 3-3h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a3 3 0 0 1-3-3Z"/><path d="M15 12h6v4h-6a2 2 0 0 1 0-4Z"/><circle cx="17.5" cy="14" r=".8" fill="currentColor" stroke="none"/></symbol>
 <symbol id="i-sincronizar" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v5h-5"/></symbol>
+<symbol id="i-compartilhar" viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="5.5" r="2.6"/><circle cx="17.5" cy="18.5" r="2.6"/><path d="m8.3 10.8 6.9-4M8.3 13.2l6.9 4"/></symbol>
+<symbol id="i-sair" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M3 12h11M10.5 7.5 15 12l-4.5 4.5"/></symbol>
 </defs></svg>
 <header class="topo">
   <img src="logo-ipvp-branca.png" alt="Igreja Presbiteriana em Várzea do Poço" class="logo">
   <div class="topo-nome"><strong>Tesouraria IPVP 2.0</strong><small id="quem"></small></div>
-  <button type="button" id="topo-mais" class="pilula topo-mais" data-atalho="mais" aria-label="Mais opções">•••</button><button id="tema" class="pilula" aria-label="Alternar claro e escuro">☀/☾</button>
+  <button type="button" id="topo-compartilhar" class="pilula topo-acao topo-compartilhar" aria-label="Compartilhar o aplicativo" title="Compartilhar o aplicativo"><span class="icone" aria-hidden="true"><svg><use href="#i-compartilhar"/></svg></span><span class="topo-acao-rotulo">Compartilhar</span></button><button type="button" id="topo-sair" class="pilula topo-acao topo-sair" aria-label="Sair" title="Sair"><span class="icone" aria-hidden="true"><svg><use href="#i-sair"/></svg></span><span class="topo-acao-rotulo">Sair</span></button><button type="button" id="topo-mais" class="pilula topo-mais" data-atalho="mais" aria-label="Mais opções">•••</button><button id="tema" class="pilula" aria-label="Alternar claro e escuro">☀/☾</button>
 </header>
 
 <div id="visitante-banner" class="visitante-banner" hidden>
@@ -562,7 +564,8 @@
   <section id="mais" hidden>
     <div class="cartao"><div class="cabecalho-cartao"><h2>Mais</h2><button type="button" class="olho" data-olho aria-pressed="true" aria-label="Ocultar valores" title="Ocultar valores"><span aria-hidden="true"></span></button></div>
       <p id="mais-quem" class="muted"></p>
-      <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 39</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
+      <div class="sobre"><img src="logo-ipvp-branca.png" alt="" class="sobre-logo"><div><strong>Tesouraria IPVP 2.0</strong><p class="selo-versao" data-versao-app>Versão 2.0 · 2027 · atualização 40</p><small class="muted">Igreja Presbiteriana em Várzea do Poço</small></div></div>
+      <button type="button" id="mais-compartilhar" class="atalho-destaque atalho-mais"><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-compartilhar"/></svg></span><span><strong>Compartilhar o aplicativo</strong><small>Enviar o link da Tesouraria IPVP 2.0 — sem números, dados ou senha</small></span><span aria-hidden="true">›</span></button>
       <button type="button" id="mais-saldo-abertura" class="atalho-destaque atalho-mais" data-atalho="saldo-abertura" hidden><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-saldo"/></svg></span><span><strong>Saldo 2026 — abertura de 2027</strong><small>Só pastor · preparado para a virada do ano (01/01/2027)</small></span><span aria-hidden="true">›</span></button>
       <div id="mais-backup" class="cartao" hidden><strong>Backup diário</strong><p id="backup-status" class="muted">Verificando…</p><p class="muted">Cada lançamento grava na hora na planilha do Drive. Às 23h, um backup completo e recuperável é salvo em “Tesouraria IPVP 2.0 — Backups” (planilhas, documentos, comprovantes, vínculos e configurações), substituindo sempre o anterior: fica somente o mais recente.</p><button type="button" id="backup-ativar">Ativar backup diário</button> <button type="button" id="backup-agora">Fazer backup agora</button></div>
       <button type="button" id="mais-usuarios" class="atalho-destaque atalho-mais" data-atalho="usuarios" hidden><span class="icone icone-caixa" aria-hidden="true"><svg><use href="#i-membros"/></svg></span><span><strong>Usuários e senhas</strong><small>Só pastor · criar, alterar perfil, redefinir senha, desativar</small></span><span aria-hidden="true">›</span></button>
@@ -620,6 +623,6 @@
   <button data-tela="recibos" id="nav-recibos"><span class="icone" aria-hidden="true"><svg><use href="#i-recibos"/></svg></span>Recibos</button>
   <button data-tela="relatorios" id="nav-relatorios"><span class="icone" aria-hidden="true"><svg><use href="#i-relatorios"/></svg></span>Relatórios</button>
 </nav>
-<script src="app.js?v=20261226-tesouraria2-39"></script>
+<script src="app.js?v=20261226-tesouraria2-40"></script>
 </body>
 </html>

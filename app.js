@@ -1949,11 +1949,52 @@ if ($('recuperacao-form')) $('recuperacao-form').onsubmit = async ev => {
   } catch (e) { $('recuperacao-status').textContent = e.message; }
   finally { $('recuperacao-enviar').disabled = false; }
 };
-if ($('sair-relatorios')) $('sair-relatorios').onclick = () => $('sair').click();
-$('sair').onclick = async () => {
+/* Sair rápido pelo topo (atualização 40): mesmo caminho do botão em
+   Mais e do Conselho em Relatórios — revoga o acesso salvo e volta
+   para a tela de login. */
+async function sairDoAplicativo() {
   try { await api('sair'); } catch (e) {} // revoga o acesso salvo no servidor
   if (!modoVisitante) apagarAcessoSalvo(); token = ''; papel = ''; location.reload();
-};
+}
+if ($('sair-relatorios')) $('sair-relatorios').onclick = sairDoAplicativo;
+if ($('topo-sair')) $('topo-sair').onclick = sairDoAplicativo;
+$('sair').onclick = sairDoAplicativo;
+
+/* Compartilhar o aplicativo (atualização 40): manda só o link público
+   do app — nenhum número, dado ou senha vai junto. Quem receber pode
+   entrar como visitante para conhecer, sem ver dados. */
+const LINK_APLICATIVO_TESOURARIA = 'https://financeiro-ipvp.vercel.app';
+async function compartilharAplicativo() {
+  const texto = 'Tesouraria IPVP 2.0 — aplicativo da Tesouraria da Igreja ' +
+    'Presbiteriana em Várzea do Poço. Quem não tem usuário pode entrar ' +
+    'como visitante para conhecer, sem ver números ou dados.';
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: 'Tesouraria IPVP 2.0', text: texto, url: LINK_APLICATIVO_TESOURARIA });
+      return;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return; // pessoa desistiu de compartilhar
+      // Sem compartilhamento nativo neste aparelho: cai para copiar o link.
+    }
+  }
+  const completo = texto + '\n\n' + LINK_APLICATIVO_TESOURARIA;
+  try {
+    await navigator.clipboard.writeText(completo);
+    mostrarToast('Link copiado. Cole onde quiser compartilhar.');
+  } catch (e) {
+    const area = document.createElement('textarea');
+    area.value = completo; area.setAttribute('readonly', '');
+    area.style.position = 'fixed'; area.style.opacity = '0';
+    document.body.appendChild(area); area.select();
+    let copiou = false;
+    try { copiou = document.execCommand('copy'); } catch (err) {}
+    area.remove();
+    mostrarToast(copiou ? 'Link copiado. Cole onde quiser compartilhar.'
+      : 'Link do aplicativo: ' + LINK_APLICATIVO_TESOURARIA);
+  }
+}
+if ($('topo-compartilhar')) $('topo-compartilhar').onclick = compartilharAplicativo;
+if ($('mais-compartilhar')) $('mais-compartilhar').onclick = compartilharAplicativo;
 
 /* ---------------- Comprovante (foto/PDF -> base64) ---------------- */
 function lerArquivoBase64(arquivo) {
@@ -3953,7 +3994,7 @@ if ($('usuario-excluir')) $('usuario-excluir').onclick = async () => {
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20261226-tesouraria2-39';
+const VERSAO_APP = '20261226-tesouraria2-40';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });
@@ -3961,9 +4002,9 @@ document.querySelectorAll('[data-versao-app]').forEach(el => {
    e esta lista — a telinha aparece uma vez, após o login (nunca no
    login limpo nem para o visitante). */
 const NOVIDADES_ATUALIZACAO = [
-  'Histórico 2026 em PDF: em Relatórios → Histórico 2026, o campo “Histórico em PDF” guarda para consulta os relatórios completos de todas as entradas e de todas as despesas de 2026.',
-  'Toque em Abrir para ver o PDF ou em Baixar para guardar no aparelho. Os arquivos ficam no Drive, na pasta Tesouraria IPVP 2.0 — Documentos / 2026.',
-  'Por terem lançamento por lançamento, os PDFs só aparecem para pastor e tesoureira — Conselho e visitante não veem.'
+  'Botão Sair no topo: agora dá para sair de qualquer tela, sem precisar ir em Mais.',
+  'Compartilhar o aplicativo: toque no botão de compartilhar no topo (ou em Mais → Compartilhar o aplicativo) para enviar o link a outra pessoa.',
+  'O compartilhamento manda só o link do aplicativo — nenhum número, dado ou senha vai junto. Quem receber pode entrar como visitante para conhecer.'
 ];
 function mostrarNovidadesAtualizacao() {
   if (modoVisitante || !$('novidades')) return;
