@@ -1238,6 +1238,7 @@ let dadosPainel = null, dadosRelatorios = null, dadosDizimos = null;
 let abertura2027Conhecida = null;
 async function buscarAbertura2027() {
   if (modoVisitante || ehConselho()) return null;
+  if (abertura2027Conhecida !== null) return abertura2027Conhecida; // v45: 1x por sessão
   try {
     const d = await api('lancamentos', { tipo: 'receita', mes: '2027-01', busca: 'Saldo 2026', limite: 50 });
     const achado = ((d && d.itens) || []).find(x =>
@@ -1908,6 +1909,19 @@ function aplicarDeltaLocal(tipo, dataISO, categoria, valorDelta) {
   cacheCalculosEm = Date.now();
   renderizar();
 }
+/* v45 agilidade: depois de salvar, a tela libera na hora (totais já
+   ajustados localmente) e a conferência com o servidor roda em segundo
+   plano, agrupando salvamentos seguidos numa atualização só. */
+let timerAtualizacaoFundo = null, tiposAtualizacaoFundo = new Set();
+function agendarAtualizacaoFundo(tipo) {
+  if (tipo) tiposAtualizacaoFundo.add(tipo);
+  clearTimeout(timerAtualizacaoFundo);
+  timerAtualizacaoFundo = setTimeout(async () => {
+    const tipos = [...tiposAtualizacaoFundo]; tiposAtualizacaoFundo.clear();
+    await atualizarPainelRelatorios(true).catch(() => {});
+    for (const t of tipos) await carregarHistoricoTipo(t).catch(() => {});
+  }, 1200);
+}
 async function sincronizarAnoTodo() {
   if (modoVisitante) { mostrarToast('Visitante: somente conhecer o aplicativo.'); return; }
   const botoes = [$('sincronizar-ano'), $('sincronizar-ano-rel')].filter(Boolean);
@@ -1985,8 +1999,10 @@ async function carregar() {
   mostrar('painel'); renderizarSeguro();
   dadosRelatorios = { receitas: p.receitas, despesas: p.despesas, graficos: p.graficos, resumo: p.resumo, cache: p.cache };
   cacheCalculosEm = Date.now(); renderizarSeguro();
-  try { const op = await api('lancar-opcoes'); preencherMembros(op.membros || []); } catch (e) {}
-  try { dadosDizimos = await api('dizimos'); renderizarSeguro(); } catch (e) {}
+  await Promise.all([
+    api('lancar-opcoes').then(op => preencherMembros(op.membros || [])).catch(() => {}),
+    api('dizimos').then(d => { dadosDizimos = d; renderizarSeguro(); }).catch(() => {})
+  ]);
   const qtdRec = Number(p.recuperacoesPendentes) || 0;
   if ($('recuperacoes-alerta')) {
     $('recuperacoes-alerta').hidden = !(papel === 'pastor' && !modoVisitante && qtdRec > 0);
@@ -2673,8 +2689,8 @@ if ($('receita-form')) $('receita-form').onsubmit = async ev => {
       $('receita-resultado').textContent = '✓ Saldo anterior lançado. ID ' + d.id + ' · ' + d.data + ' · ' + moedaReal(d.valor) + '.';
       $('receita-valor').value = ''; $('receita-descricao').value = '';
       $('receita-categoria').value = 'Dízimo';
-      await atualizarPainelRelatorios(true).catch(() => {});
-      await carregarHistoricoTipo('receita').catch(() => {});
+      abertura2027Conhecida = valorSaldo;
+      agendarAtualizacaoFundo('receita');
     } catch (e) { $('receita-resultado').textContent = e.message; }
     return;
   }
@@ -2685,10 +2701,13 @@ if ($('receita-form')) $('receita-form').onsubmit = async ev => {
   if (categoria==='Dízimo' && !membro) { $('receita-resultado').textContent='Selecione o contribuinte do dízimo.'; return; }
   try {
     await api('lancar', { lancamento });
+    aplicarDeltaLocal('receita', lancamento.data, categoria, lancamento.valor);
     $('receita-resultado').textContent = '✓ Receita salva.';
     $('receita-valor').value=''; $('receita-descricao').value='';
-    await atualizarPainelRelatorios(true).catch(()=>{});
-    await carregarHistoricoTipo('receita');
+    if ($('receita-contribuinte')) $('receita-contribuinte').value='';
+    agendarAtualizacaoFundo('receita');
+    const proxR = document.querySelector('#receita-contribuinte + .combo-busca, #receita-contribuinte');
+    if (proxR) proxR.focus();
   } catch(e){ $('receita-resultado').textContent = e.message; }
 };
 if ($('despesa-form')) $('despesa-form').onsubmit = async ev => {
@@ -2704,10 +2723,11 @@ if ($('despesa-form')) $('despesa-form').onsubmit = async ev => {
       try { await enviarComprovante(arquivo, { tipo:'despesa', id:d.id, dataRef: lancamento.data, descricao: 'Comprovante — ' + lancamento.descricao }); aviso += ' Comprovante anexado.'; }
       catch(e){ aviso += ' Mas o comprovante não subiu: '+e.message; }
     }
+    aplicarDeltaLocal('despesa', lancamento.data, lancamento.categoria, lancamento.valor);
     $('despesa-resultado').textContent = aviso;
     $('despesa-valor').value=''; $('despesa-descricao').value=''; $('despesa-comprovante').value='';
-    await atualizarPainelRelatorios(true).catch(()=>{});
-    await carregarHistoricoTipo('despesa');
+    agendarAtualizacaoFundo('despesa');
+    $('despesa-descricao').focus();
   } catch(e){ $('despesa-resultado').textContent = e.message; }
 };
 
@@ -4221,7 +4241,7 @@ if ($('usuario-excluir')) $('usuario-excluir').onclick = async () => {
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20270101-tesouraria2-44';
+const VERSAO_APP = '20270101-tesouraria2-45';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });
@@ -4229,9 +4249,8 @@ document.querySelectorAll('[data-versao-app]').forEach(el => {
    e esta lista — a telinha aparece uma vez, após o login (nunca no
    login limpo nem para o visitante). */
 const NOVIDADES_ATUALIZACAO = [
-  'Conselho Fiscal corrigido: o detalhamento das transações-saídas mostra todas as saídas do período selecionado, agrupadas por categoria.',
-  'Categorias do movimento conferidas com os lançamentos reais (sem categoria trocada).',
-  'Saldo anterior sem dobrar e busca por digitação continuam valendo.'
+  'Lançamento mais ágil: salvou, já pode lançar o próximo — os totais ajustam na hora e a conferência roda em segundo plano.',
+  'Depois de salvar, o cursor volta sozinho para o próximo lançamento.'
 ];
 function mostrarNovidadesAtualizacao() {
   if (modoVisitante || !$('novidades')) return;
