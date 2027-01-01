@@ -110,6 +110,18 @@ const Puro = (() => {
     return tipo === 'receita' ? 'Outras Receitas' : 'Outras Despesas';
   }
 
+  /* Busca por digitação (atualização 42): filtra opções por todos os
+     termos digitados, sem acento/caixa. Ex.: "ant" acha "Antônio...";
+     "ant sil" exige os dois trechos. Opção: {valor, texto}. */
+  function filtrarOpcoesBusca(opcoes, termo) {
+    const termos = semAcento(termo || '').trim().split(/\s+/).filter(Boolean);
+    const lista = (opcoes || []).filter(o => o && !o.disabled);
+    if (!termos.length) return lista.slice();
+    return lista.filter(o => {
+      const alvo = semAcento((o.texto || '') + ' ' + (o.valor || ''));
+      return termos.every(t => alvo.includes(t));
+    });
+  }
   /* Hash estável (FNV-1a) p/ deduplicação do extrato no servidor. */
   function hashExtrato(item) {
     const base = [item.tipo, item.data, semAcento(item.descricao).replace(/\s+/g, ' ').trim(),
@@ -1143,7 +1155,7 @@ const Puro = (() => {
     ROTULOS_DOCUMENTO, CATEGORIAS_DOCUMENTO, categoriaDocumento, filtrarDocumentos, mesRefPredominante, nomeArquivoDocumento,
     tipoDaCategoriaRelatorio, selecionarMesesRelatorio, filtrarRelatorio, filtrarLancamentosRelatorio,
     dadosPnob, dadosBalancoPnob, dadosMovimentoModelo, dadosConselhoFiscalModelo, ASSINANTES_CONSELHO_FISCAL, resumoHistoricoMes, balanceteConselho, movimentoFinanceiro, crc32, zipStore, patchCelulasXml, gerarXlsxPnob,
-    valorPorExtenso, sugerirCategoria, sugerirMembro, vincularMembroDescricao, membroDaDescricao, classificarEntradaMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens,
+    valorPorExtenso, sugerirCategoria, filtrarOpcoesBusca, sugerirMembro, vincularMembroDescricao, membroDaDescricao, classificarEntradaMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens,
     unzipEntradas, parseSharedStrings, parsePlanilhaXml, lerXlsx,
     decodificarPdfString, decodificarPdfHex, extrairTextoConteudoPdf, extrairTextoPdf,
     MESES_HISTORICO, agregarHistorico, filtrarHistorico, SALDO_ABERTURA_2026, validarSaldoAbertura };
@@ -1153,7 +1165,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Puro;
 /* ================= Parte 2: interface (só no navegador) ================= */
 if (typeof document !== 'undefined') {
 const { CATEGORIAS, esc, moedaReal, semAcento, parseValorBR, dataParaISO, isoParaBR,
-  valorPorExtenso, sugerirMembro, vincularMembroDescricao, membroDaDescricao, classificarEntradaMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens, lerXlsx, extrairTextoPdf,
+  valorPorExtenso, filtrarOpcoesBusca, sugerirMembro, vincularMembroDescricao, membroDaDescricao, classificarEntradaMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens, lerXlsx, extrairTextoPdf,
   MESES_HISTORICO, filtrarHistorico, SALDO_ABERTURA_2026, validarSaldoAbertura, contaRapidaMes, nomeMesChave, selecionarPeriodoDashboard, resumoDashboard,
   dadosPnob, dadosBalancoPnob, dadosMovimentoModelo, dadosConselhoFiscalModelo, resumoHistoricoMes, balanceteConselho, movimentoFinanceiro, gerarXlsxPnob, filtrarRelatorio, filtrarLancamentosRelatorio,
   ROTULOS_DOCUMENTO, CATEGORIAS_DOCUMENTO, categoriaDocumento, filtrarDocumentos, mesRefPredominante, nomeArquivoDocumento, zipStore } = Puro;
@@ -2087,7 +2099,8 @@ function opcoesMembros(selecionado) {
     '<option' + (m === selecionado ? ' selected' : '') + '>' + esc(m) + '</option>').join('');
 }
 function linhaLancamentoHtml() {
-  const cats = CATEGORIAS[tipoLote].map(c => '<option>' + esc(c) + '</option>').join('');
+  const cats = CATEGORIAS[tipoLote].map(c => '<option>' + esc(c) + '</option>').join('')
+    + (tipoLote === 'receita' ? '<option value="__saldo_anterior__">Saldo anterior</option>' : '');
   return '<div class="lan-linha cartao-mini">' +
     '<div class="lan-linha-topo"><strong class="lan-linha-titulo">' + (tipoLote === 'receita' ? 'Entrada' : 'Saída') + '</strong>' +
     '<button type="button" class="botao-mini perigo-texto lan-remover">Remover</button></div>' +
@@ -2102,6 +2115,10 @@ function linhaLancamentoHtml() {
     '<p class="lan-linha-status" role="status"></p></div>';
 }
 function atualizarLinha(linha) {
+  if (tipoLote === 'receita' && linha.querySelector('.lan-cat').value === '__saldo_anterior__') {
+    if (!linha.querySelector('.lan-desc').value) linha.querySelector('.lan-desc').value = SALDO_ABERTURA_2026.descricao;
+    $('lan-data-geral').value = SALDO_ABERTURA_2026.dataISO;
+  }
   const dizimo = tipoLote === 'receita' && linha.querySelector('.lan-cat').value === 'Dízimo';
   linha.querySelector('.lan-membro-campo').hidden = !dizimo;
   atualizarTotalLote();
@@ -2200,6 +2217,29 @@ async function gravarRecentes(itens) {
     renderizarRecentes();
   }
 }
+async function salvarSaldoAnteriorLinha(linha, p) {
+  const status = linha.querySelector('.lan-linha-status');
+  if (modoVisitante) { status.textContent = 'Visitante: somente conhecer o aplicativo. Nenhum dado é gravado.'; return false; }
+  if (papel !== 'pastor') { status.textContent = 'O saldo anterior (abertura) só o pastor lança.'; return false; }
+  const ok = await confirmarAcao('Confirmar o saldo anterior?',
+    'Lançar ' + moedaReal(p.valor) + ' em ' + SALDO_ABERTURA_2026.data + ' como abertura ("' +
+    SALDO_ABERTURA_2026.descricao + '"). Nos relatórios entra como saldo anterior, não como receita do mês. Se já existir, o servidor recusa a duplicidade.',
+    'Confirmar lançamento');
+  if (!ok) return false;
+  try {
+    const d = await api('saldo-abertura-2026', { modo: 'confirmar', confirmado: true, valor: p.valor,
+      data: SALDO_ABERTURA_2026.dataISO, categoria: SALDO_ABERTURA_2026.categoria,
+      descricao: SALDO_ABERTURA_2026.descricao });
+    recentes = [{ tipo: 'receita', id: d.id, dataISO: SALDO_ABERTURA_2026.dataISO,
+      descricao: SALDO_ABERTURA_2026.descricao, categoria: 'Saldo anterior', valor: p.valor, estado: 'gravado' }]
+      .concat(recentes).slice(0, 30);
+    renderizarRecentes();
+    mostrarToast('✓ Saldo anterior gravado de verdade.');
+    $('lan-resultado').textContent = '✓ Saldo anterior lançado: ' + moedaReal(p.valor) + ' em ' + SALDO_ABERTURA_2026.data + '.';
+    await atualizarPainelRelatorios(true).catch(() => {});
+    return true;
+  } catch (e) { status.textContent = 'Não gravou: ' + e.message; return false; }
+}
 function salvarLinhas(linhas) {
   $('lan-erro').textContent = '';
   const payloads = [];
@@ -2211,8 +2251,15 @@ function salvarLinhas(linhas) {
     if (p.categoria === 'Dízimo' && !p.membro) { status.textContent = 'Selecione o membro do dízimo.'; return; }
     if (!p.descricao) { status.textContent = 'Informe a descrição.'; linha.querySelector('.lan-desc').focus(); return; }
     status.textContent = '';
+    if (p.categoria === '__saldo_anterior__') {
+      salvarSaldoAnteriorLinha(linha, p).then(gravou => {
+        if (gravou) { linha.remove(); if (!$('lan-linhas').children.length) adicionarLinha(false); atualizarTotalLote(); }
+      });
+      continue;
+    }
     payloads.push(p);
   }
+  if (!payloads.length) return;
   // Otimista: entra na lista na hora, formulário libera para o próximo.
   const itens = payloads.map(p => ({ tipo: p.tipo, id: null, dataISO: p.data, descricao: p.descricao,
     categoria: p.categoria, valor: p.valor, estado: 'gravando', payload: p }));
@@ -2497,7 +2544,8 @@ function inicializarFormulariosAntigos() {
   if ($('receita-data') && !$('receita-data').value) $('receita-data').value = hoje;
   if ($('despesa-data') && !$('despesa-data').value) $('despesa-data').value = hoje;
   if ($('receita-categoria') && !$('receita-categoria').options.length)
-    $('receita-categoria').innerHTML = CATEGORIAS.receita.map(c=>'<option'+(c==='Dízimo'?' selected':'')+'>'+esc(c)+'</option>').join('');
+    $('receita-categoria').innerHTML = CATEGORIAS.receita.map(c=>'<option'+(c==='Dízimo'?' selected':'')+'>'+esc(c)+'</option>').join('')
+      + '<option value="__saldo_anterior__">Saldo anterior</option>';
   if ($('despesa-categoria') && !$('despesa-categoria').options.length)
     $('despesa-categoria').innerHTML = CATEGORIAS.despesa.map(c=>'<option>'+esc(c)+'</option>').join('');
 }
@@ -2510,11 +2558,42 @@ if ($('despesa-compromisso')) $('despesa-compromisso').onchange = () => {
   if (Number(c.valor)>0) $('despesa-valor').value = Number(c.valor).toFixed(2);
   $('despesa-resultado').textContent = 'Compromisso vinculado: categoria, descrição e valor sugerido preenchidos. Confira e salve.';
 };
+if ($('receita-categoria')) $('receita-categoria').addEventListener('change', () => {
+  if ($('receita-categoria').value !== '__saldo_anterior__') return;
+  $('receita-data').value = SALDO_ABERTURA_2026.dataISO;
+  $('receita-descricao').value = SALDO_ABERTURA_2026.descricao;
+  if ($('receita-contribuinte')) $('receita-contribuinte').value = '';
+  $('receita-resultado').textContent = 'Saldo anterior: confira o valor e salve. Entra como abertura (Saldo 2026), não como receita comum, e o servidor recusa se já tiver sido lançado.';
+  $('receita-valor').focus();
+});
 if ($('receita-cancelar')) $('receita-cancelar').onclick = () => { $('receita-form').reset(); inicializarFormulariosAntigos(); $('receita-resultado').textContent=''; };
 if ($('despesa-cancelar')) $('despesa-cancelar').onclick = () => { $('despesa-form').reset(); inicializarFormulariosAntigos(); $('despesa-resultado').textContent=''; };
 if ($('receita-form')) $('receita-form').onsubmit = async ev => {
   ev.preventDefault();
   const categoria = $('receita-categoria').value, membro = $('receita-contribuinte').value;
+  if (categoria === '__saldo_anterior__') {
+    const valorSaldo = Math.round((Number($('receita-valor').value) || 0) * 100) / 100;
+    if (modoVisitante) { $('receita-resultado').textContent = 'Visitante: somente conhecer o aplicativo. Nenhum dado é gravado.'; return; }
+    if (papel !== 'pastor') { $('receita-resultado').textContent = 'O saldo anterior (abertura) só o pastor lança. Peça ao pastor ou use Mais → Saldo 2026 no acesso dele.'; return; }
+    if (!valorSaldo || valorSaldo <= 0) { $('receita-resultado').textContent = 'Informe o valor do saldo anterior.'; $('receita-valor').focus(); return; }
+    const okSaldo = await confirmarAcao('Confirmar o saldo anterior?',
+      'Lançar ' + moedaReal(valorSaldo) + ' em ' + SALDO_ABERTURA_2026.data + ' como abertura ("' +
+      SALDO_ABERTURA_2026.descricao + '", categoria "' + SALDO_ABERTURA_2026.categoria +
+      '"). Nos relatórios entra como saldo anterior, não como receita do mês. Se já existir, o servidor recusa a duplicidade.',
+      'Confirmar lançamento');
+    if (!okSaldo) return;
+    try {
+      const d = await api('saldo-abertura-2026', { modo: 'confirmar', confirmado: true,
+        valor: valorSaldo, data: SALDO_ABERTURA_2026.dataISO,
+        categoria: SALDO_ABERTURA_2026.categoria, descricao: SALDO_ABERTURA_2026.descricao });
+      $('receita-resultado').textContent = '✓ Saldo anterior lançado. ID ' + d.id + ' · ' + d.data + ' · ' + moedaReal(d.valor) + '.';
+      $('receita-valor').value = ''; $('receita-descricao').value = '';
+      $('receita-categoria').value = 'Dízimo';
+      await atualizarPainelRelatorios(true).catch(() => {});
+      await carregarHistoricoTipo('receita').catch(() => {});
+    } catch (e) { $('receita-resultado').textContent = e.message; }
+    return;
+  }
   const descricao = $('receita-descricao').value.trim() || membro || categoria;
   const lancamento = { tipo:'receita', data:$('receita-data').value, categoria, membro,
     descricao: membro && !descricao.toLowerCase().includes(membro.toLowerCase()) ? membro+' — '+descricao : descricao,
@@ -4055,7 +4134,7 @@ if ($('usuario-excluir')) $('usuario-excluir').onclick = async () => {
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20261226-tesouraria2-41';
+const VERSAO_APP = '20270101-tesouraria2-42';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });
@@ -4063,10 +4142,9 @@ document.querySelectorAll('[data-versao-app]').forEach(el => {
    e esta lista — a telinha aparece uma vez, após o login (nunca no
    login limpo nem para o visitante). */
 const NOVIDADES_ATUALIZACAO = [
-  'Mostrar senha: toque em Mostrar ao lado do campo para conferir a senha digitada; toque em Ocultar para esconder de novo.',
-  'Esqueceu a senha? Clique aqui: o pastor recebe um código de 6 dígitos no e-mail cadastrado para redefinir a própria senha.',
-  'O código do pastor vale por 15 minutos, só pode ser usado uma vez e as sessões anteriores são encerradas ao trocar a senha.',
-  'Outros usuários continuam pedindo recuperação para análise do pastor, sem troca automática.'
+  'Busca por digitação em todos os campos de seleção: clique dentro, digite (ex.: "ant") e a lista filtra na hora; toque no nome/categoria filtrado para selecionar.',
+  'Vale para categorias, contribuintes/dizimistas, membros, compromissos, filtros de relatórios e demais listas.',
+  'Saldo anterior na entrada: em Receitas (e no Lançar rápido), escolha a categoria "Saldo anterior", confira o valor e salve — entra como abertura, não como receita comum, sem duplicar.'
 ];
 function mostrarNovidadesAtualizacao() {
   if (modoVisitante || !$('novidades')) return;
@@ -4114,6 +4192,211 @@ async function atualizarAplicativoLimparCache() {
   location.replace(location.pathname + '?atualizado=' + Date.now());
 }
 document.querySelectorAll('[data-atualizar-app]').forEach(b => { b.onclick = atualizarAplicativoLimparCache; });
+
+/* ---------------- Busca por digitação em todos os campos (atualização 42) ----------------
+   Todo <select> vira combobox: clicar dentro, digitar filtra (sem acento),
+   clicar no item filtrado seleciona. O <select> original continua no DOM
+   (oculto) guardando value/change/validação do código existente; opções
+   dinâmicas (membros, categorias, compromissos, importação) são
+   acompanhadas por MutationObserver. Dropdown próprio (não datalist),
+   para funcionar igual no iPhone/Safari. Inputs com datalist (membro/
+   contribuinte) ganham a mesma lista clicável, mantendo texto livre
+   (cadastrar membro novo continua possível). */
+let comboSeq = 0;
+function fecharCombos(exceto) {
+  document.querySelectorAll('.combo-lista').forEach(l => { if (l !== exceto) l.hidden = true; });
+  document.querySelectorAll('.combo-entrada[aria-expanded="true"]').forEach(i => {
+    if (!exceto || i.getAttribute('aria-controls') !== exceto.id) i.setAttribute('aria-expanded', 'false');
+  });
+}
+document.addEventListener('pointerdown', ev => {
+  if (!ev.target.closest('.combo-busca')) fecharCombos(null);
+}, true);
+function montarListaCombo(entrada, lista, itens, aoEscolher) {
+  lista.innerHTML = '';
+  if (!itens.length) {
+    const li = document.createElement('li');
+    li.className = 'combo-vazio'; li.textContent = 'Nada encontrado para o que foi digitado.';
+    lista.appendChild(li);
+  }
+  itens.slice(0, 200).forEach((item, i) => {
+    const li = document.createElement('li');
+    li.className = 'combo-item'; li.setAttribute('role', 'option');
+    li.id = lista.id + '-op' + i; li.textContent = item.texto;
+    if (item.selecionado) { li.classList.add('selecionado'); li.setAttribute('aria-selected', 'true'); }
+    li.addEventListener('pointerdown', ev => { ev.preventDefault(); aoEscolher(item); });
+    lista.appendChild(li);
+  });
+  lista.hidden = false;
+  entrada.setAttribute('aria-expanded', 'true');
+}
+function teclasCombo(entrada, lista, escolherAtivo) {
+  entrada.addEventListener('keydown', ev => {
+    const itens = [...lista.querySelectorAll('.combo-item')];
+    const ativo = lista.querySelector('.combo-item.ativo');
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      if (lista.hidden) { entrada.dispatchEvent(new Event('combo-abrir')); return; }
+      let idx = itens.indexOf(ativo) + (ev.key === 'ArrowDown' ? 1 : -1);
+      idx = Math.max(0, Math.min(itens.length - 1, idx));
+      itens.forEach(x => x.classList.remove('ativo'));
+      if (itens[idx]) { itens[idx].classList.add('ativo'); itens[idx].scrollIntoView({ block: 'nearest' }); entrada.setAttribute('aria-activedescendant', itens[idx].id); }
+    } else if (ev.key === 'Enter' && !lista.hidden && ativo) {
+      ev.preventDefault(); escolherAtivo(ativo);
+    } else if (ev.key === 'Escape') {
+      fecharCombos(null); entrada.blur();
+    }
+  });
+}
+function transformarSelectBuscavel(sel) {
+  if (!sel || sel.dataset.comboBusca || sel.multiple) return;
+  sel.dataset.comboBusca = '1';
+  const wrap = document.createElement('span');
+  wrap.className = 'combo-busca';
+  sel.parentNode.insertBefore(wrap, sel);
+  wrap.appendChild(sel);
+  const entrada = document.createElement('input');
+  entrada.type = 'search'; entrada.className = 'combo-entrada';
+  entrada.autocomplete = 'off'; entrada.setAttribute('autocapitalize', 'off');
+  entrada.setAttribute('role', 'combobox'); entrada.setAttribute('aria-autocomplete', 'list');
+  entrada.setAttribute('aria-expanded', 'false');
+  const lista = document.createElement('ul');
+  lista.className = 'combo-lista'; lista.setAttribute('role', 'listbox');
+  lista.id = 'combo-lista-' + (++comboSeq); lista.hidden = true;
+  entrada.setAttribute('aria-controls', lista.id);
+  const seta = document.createElement('span');
+  seta.className = 'combo-seta'; seta.setAttribute('aria-hidden', 'true'); seta.textContent = '▾';
+  wrap.insertBefore(entrada, sel); wrap.appendChild(seta); wrap.appendChild(lista);
+  sel.classList.add('combo-original');
+  sel.setAttribute('aria-hidden', 'true'); sel.tabIndex = -1;
+  if (sel.required) { entrada.required = true; sel.required = false; }
+  let digitando = false;
+  const opcoes = () => [...sel.options].map(o => ({ valor: o.value, texto: o.textContent.trim(), disabled: o.disabled, selecionado: o.selected }));
+  const textoSelecionado = () => {
+    const o = sel.options[sel.selectedIndex];
+    return o && o.value !== '' ? o.textContent.trim() : '';
+  };
+  const sincronizar = () => {
+    entrada.disabled = sel.disabled;
+    const vazia = [...sel.options].find(o => o.value === '');
+    entrada.placeholder = vazia ? vazia.textContent.trim() : 'Digite para buscar…';
+    if (!digitando) entrada.value = textoSelecionado();
+  };
+  const escolher = item => {
+    digitando = false;
+    if (sel.value !== item.valor) {
+      sel.value = item.valor;
+      sel.dispatchEvent(new Event('input', { bubbles: true }));
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    entrada.value = item.valor === '' ? '' : item.texto;
+    fecharCombos(null);
+  };
+  const abrir = termo => {
+    fecharCombos(lista);
+    montarListaCombo(entrada, lista, filtrarOpcoesBusca(opcoes(), termo), escolher);
+  };
+  entrada.addEventListener('combo-abrir', () => abrir(digitando ? entrada.value : ''));
+  entrada.addEventListener('focus', () => { if (!entrada.disabled) { abrir(''); entrada.select(); } });
+  entrada.addEventListener('click', () => { if (!entrada.disabled && lista.hidden) abrir(digitando ? entrada.value : ''); });
+  entrada.addEventListener('input', () => {
+    digitando = true;
+    const termo = entrada.value.trim();
+    if (!termo && sel.value !== '') {
+      sel.value = '';
+      sel.dispatchEvent(new Event('input', { bubbles: true }));
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    abrir(termo);
+  });
+  entrada.addEventListener('blur', () => {
+    setTimeout(() => {
+      if (digitando) {
+        const exata = opcoes().find(o => semAcento(o.texto) === semAcento(entrada.value.trim()) || o.valor === entrada.value.trim());
+        if (exata) { escolher(exata); return; }
+        digitando = false; entrada.value = textoSelecionado();
+      }
+      fecharCombos(null);
+    }, 150);
+  });
+  teclasCombo(entrada, lista, li => {
+    const item = filtrarOpcoesBusca(opcoes(), digitando ? entrada.value : '')
+      .find(o => o.texto === li.textContent);
+    if (item) escolher(item);
+  });
+  // Código existente muda value/opções/disabled por fora: acompanha tudo.
+  const descValor = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+  Object.defineProperty(sel, 'value', {
+    configurable: true,
+    get() { return descValor.get.call(sel); },
+    set(v) { descValor.set.call(sel, v); sincronizar(); }
+  });
+  const descIndice = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex');
+  Object.defineProperty(sel, 'selectedIndex', {
+    configurable: true,
+    get() { return descIndice.get.call(sel); },
+    set(v) { descIndice.set.call(sel, v); sincronizar(); }
+  });
+  new MutationObserver(sincronizar).observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+  if (sel.form) sel.form.addEventListener('reset', () => setTimeout(sincronizar, 0));
+  sincronizar();
+}
+function transformarInputListaBuscavel(entrada) {
+  if (!entrada || entrada.dataset.comboBusca || !entrada.getAttribute('list')) return;
+  const dl = document.getElementById(entrada.getAttribute('list'));
+  if (!dl) return;
+  entrada.dataset.comboBusca = '1';
+  entrada.removeAttribute('list'); // dropdown próprio, igual no iPhone
+  const wrap = document.createElement('span');
+  wrap.className = 'combo-busca combo-busca-livre';
+  entrada.parentNode.insertBefore(wrap, entrada);
+  wrap.appendChild(entrada);
+  entrada.classList.add('combo-entrada');
+  entrada.setAttribute('role', 'combobox'); entrada.setAttribute('aria-autocomplete', 'list');
+  entrada.setAttribute('aria-expanded', 'false');
+  const lista = document.createElement('ul');
+  lista.className = 'combo-lista'; lista.setAttribute('role', 'listbox');
+  lista.id = 'combo-lista-' + (++comboSeq); lista.hidden = true;
+  entrada.setAttribute('aria-controls', lista.id);
+  wrap.appendChild(lista);
+  const opcoes = () => [...dl.options].map(o => ({ valor: o.value, texto: (o.label || o.value).trim(), selecionado: o.value === entrada.value }));
+  const escolher = item => {
+    entrada.value = item.valor;
+    entrada.dispatchEvent(new Event('input', { bubbles: true }));
+    entrada.dispatchEvent(new Event('change', { bubbles: true }));
+    fecharCombos(null);
+  };
+  const abrir = termo => { fecharCombos(lista); montarListaCombo(entrada, lista, filtrarOpcoesBusca(opcoes(), termo), escolher); };
+  entrada.addEventListener('combo-abrir', () => abrir(entrada.value));
+  entrada.addEventListener('focus', () => { if (!entrada.disabled) abrir(entrada.value); });
+  entrada.addEventListener('input', () => abrir(entrada.value));
+  entrada.addEventListener('blur', () => setTimeout(() => fecharCombos(null), 150));
+  teclasCombo(entrada, lista, li => {
+    const item = opcoes().find(o => o.texto === li.textContent);
+    if (item) escolher(item);
+  });
+}
+function aplicarBuscaDigitacao(raiz) {
+  (raiz || document).querySelectorAll('select').forEach(transformarSelectBuscavel);
+  (raiz || document).querySelectorAll('input[list]').forEach(transformarInputListaBuscavel);
+}
+aplicarBuscaDigitacao(document);
+new MutationObserver(muts => {
+  muts.forEach(m => m.addedNodes.forEach(no => {
+    if (no.nodeType !== 1) return;
+    if (no.tagName === 'SELECT') transformarSelectBuscavel(no);
+    else if (no.tagName === 'INPUT' && no.getAttribute('list')) transformarInputListaBuscavel(no);
+    else if (no.querySelectorAll) aplicarBuscaDigitacao(no);
+  }));
+}).observe(document.body, { childList: true, subtree: true });
+/* Busca detalhada de entradas: filtra enquanto digita o contribuinte. */
+if ($('presb-contribuinte')) {
+  let presbTimer = null;
+  $('presb-contribuinte').addEventListener('input', () => {
+    clearTimeout(presbTimer);
+    presbTimer = setTimeout(() => { if (!ehConselho() && !modoVisitante) filtrarPresbiterio().catch(() => {}); }, 700);
+  });
+}
 
 /* ---------------- Início ---------------- */
 renderizar();
