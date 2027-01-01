@@ -604,7 +604,7 @@ const Puro = (() => {
         categoria: SALDO_ABERTURA_2026.categoria, descricao: SALDO_ABERTURA_2026.descricao } };
   }
 
-  /* Abertura 2027 (atualização 43): o "Saldo 2026" gravado em 01/01/2027
+  /* Abertura 2027 (atualização 44): o "Saldo 2026" gravado em 01/01/2027
      como Outras Receitas NÃO é entrada de janeiro — é o saldo anterior.
      normalizarMesesAbertura tira esse valor das entradas/recCat de
      2027-01 e guarda em m.abertura (saldoAcumulado não muda). Com o valor
@@ -961,7 +961,7 @@ const Puro = (() => {
       .filter(x => String(x.dataISO || dataParaISO(x.data)).startsWith(base.ano + '-'))
       .slice().sort((a,b) => String(a.dataISO || dataParaISO(a.data)).localeCompare(String(b.dataISO || dataParaISO(b.data))));
     const grupos = {};
-    doAno.forEach(x => {
+    doAno.map(normalizarDespesaDetalhada).forEach(x => {
       const cat = x.categoria || 'Outras Despesas';
       if (!grupos[cat]) grupos[cat] = { categoria: cat, itens: [], total: 0 };
       grupos[cat].itens.push({ data: x.data || isoParaBR(x.dataISO), descricao: x.descricao || '', valor: arredondar2(x.valor) });
@@ -1002,9 +1002,22 @@ const Puro = (() => {
       grandeTotal, saldoSeguinte: arredondar2(grandeTotal - totalDespesa),
       percentualTotalDespesa: pct(totalDespesa) };
   }
+  const CATEGORIAS_DESPESA_CONHECIDAS = ['Causas Locais','Patrimônio','Sustento Pastoral','Verba Presbiterial','Outras Despesas','Ação Social','Evangelismo Local'];
+  /* Backend antigo lia Despesas B=descrição/C=categoria; o uso real é
+     B=categoria/C=descrição. Se vier trocado (categoria fora da lista e
+     descrição sendo uma categoria conhecida), destroca na tela. */
+  function normalizarDespesaDetalhada(x) {
+    const o = { ...(x || {}) };
+    const cat = String(o.categoria || '').trim(), desc = String(o.descricao || '').trim();
+    if (!CATEGORIAS_DESPESA_CONHECIDAS.includes(cat) && CATEGORIAS_DESPESA_CONHECIDAS.includes(desc)) {
+      o.categoria = desc; o.descricao = cat;
+    }
+    if (!o.categoria) o.categoria = 'Outras Despesas';
+    return o;
+  }
   function agruparSaidasModelo(itens) {
     const grupos = {};
-    (itens || []).slice().sort((a,b) =>
+    (itens || []).map(normalizarDespesaDetalhada).slice().sort((a,b) =>
       String(a.dataISO || dataParaISO(a.data)).localeCompare(String(b.dataISO || dataParaISO(b.data))))
       .forEach(x => {
         const cat = x.categoria || 'Outras Despesas';
@@ -1067,9 +1080,21 @@ const Puro = (() => {
           saldoPeriodo: arredondar2(valor - pagoEfetivo) });
       }
     });
+    const detalhamento = agruparSaidasModelo(todas.filter(x => String(x.dataISO || dataParaISO(x.data)).slice(0,7) >= ano + '-01'));
+    /* Categorias do movimento conferidas com o detalhamento real do
+       período (cache de categorias pode estar velho/trocado). */
+    const detalheMes = agruparSaidasModelo(doMes);
+    if (detalheMes.length) {
+      const porCat = {}; detalheMes.forEach(g => { porCat[g.categoria] = g.total; });
+      movimento.despesas.forEach(d => { if (porCat[d.rotulo] != null) d.valor = porCat[d.rotulo]; });
+      const somaDet = arredondar2(detalhamento.reduce((t,g) => t + g.total, 0));
+      if (Math.abs(somaDet - movimento.totalDespesa) < 0.005 || ateMes > 1) {
+        movimento.despesas.forEach(d => { d.percentual = movimento.totalReceita ? d.valor / movimento.totalReceita : 0; });
+      }
+    }
     return { ano, ateMes, nomeMes: NOMES_MESES[ateMes-1], chaveFim, saldoAnteriorAno,
       linhas, movimento, parcelamentos, despesasFixas,
-      detalhamento: agruparSaidasModelo(doMes),
+      detalhamento,
       assinantes: ASSINANTES_CONSELHO_FISCAL };
   }
   /* ZIP "store" (sem compressao) + CRC32: reempacota o XLSX do modelo. */
@@ -1175,7 +1200,7 @@ const Puro = (() => {
   return { CATEGORIAS, esc, moedaReal, semAcento, parseValorBR, dataParaISO, isoParaBR, contaRapidaMes, nomeMesChave, selecionarPeriodoDashboard, resumoDashboard,
     ROTULOS_DOCUMENTO, CATEGORIAS_DOCUMENTO, categoriaDocumento, filtrarDocumentos, mesRefPredominante, nomeArquivoDocumento,
     tipoDaCategoriaRelatorio, selecionarMesesRelatorio, filtrarRelatorio, filtrarLancamentosRelatorio,
-    dadosPnob, dadosBalancoPnob, dadosMovimentoModelo, dadosConselhoFiscalModelo, ASSINANTES_CONSELHO_FISCAL, resumoHistoricoMes, balanceteConselho, movimentoFinanceiro, crc32, zipStore, patchCelulasXml, gerarXlsxPnob,
+    dadosPnob, dadosBalancoPnob, dadosMovimentoModelo, dadosConselhoFiscalModelo, normalizarDespesaDetalhada, ASSINANTES_CONSELHO_FISCAL, resumoHistoricoMes, balanceteConselho, movimentoFinanceiro, crc32, zipStore, patchCelulasXml, gerarXlsxPnob,
     valorPorExtenso, sugerirCategoria, filtrarOpcoesBusca, sugerirMembro, vincularMembroDescricao, membroDaDescricao, classificarEntradaMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens,
     unzipEntradas, parseSharedStrings, parsePlanilhaXml, lerXlsx,
     decodificarPdfString, decodificarPdfHex, extrairTextoConteudoPdf, extrairTextoPdf,
@@ -3347,24 +3372,27 @@ async function dadosConselhoFiscal() {
   const ano = $('conselho-ano') && $('conselho-ano').value ? $('conselho-ano').value
     : String(new Date().getFullYear());
   const ateMes = $('conselho-ate-mes') && $('conselho-ate-mes').value ? $('conselho-ate-mes').value : '12';
-  const fim = ano + '-' + ateMes;
+  const fim = ano + '-' + String(ateMes).padStart(2,'0');
   let despesas = (rel.despesasDetalhadas || []).slice();
   let compromissos = rel.compromissos || listaCompromissos || [];
-  if (dadosConselhoFiscal._fim !== fim) {
+  /* Sempre buscar fresco: cache por mês guardava lista vazia de antes dos
+     lançamentos e o detalhamento nunca aparecia. */
+  try {
+    const d = await api('relatorios', { deMes: ano + '-01', ateMes: fim });
+    if (d && Array.isArray(d.despesasDetalhadas) && d.despesasDetalhadas.length) despesas = d.despesasDetalhadas;
+    if (d && Array.isArray(d.compromissos)) compromissos = d.compromissos;
+  } catch(e) { /* mantém o que está em memória */ }
+  /* Backend antigo pode não enviar despesasDetalhadas: pastor/tesoureira
+     buscam as saídas lançamento a lançamento pela ação lancamentos. */
+  const noPeriodo = despesas.filter(x => String(x.dataISO || dataParaISO(x.data)).slice(0,7) >= ano + '-01' &&
+    String(x.dataISO || dataParaISO(x.data)).slice(0,7) <= fim);
+  if (!noPeriodo.length && !ehConselho() && !modoVisitante) {
     try {
-      const d = await api('relatorios', { ateMes: fim });
-      if (d && Array.isArray(d.despesasDetalhadas)) despesas = d.despesasDetalhadas;
-      if (d && Array.isArray(d.compromissos)) compromissos = d.compromissos;
-      dadosConselhoFiscal._fim = fim;
-      dadosConselhoFiscal._despesas = despesas;
-      dadosConselhoFiscal._compromissos = compromissos;
-    } catch(e) {
-      if (dadosConselhoFiscal._despesas) despesas = dadosConselhoFiscal._despesas;
-      if (dadosConselhoFiscal._compromissos) compromissos = dadosConselhoFiscal._compromissos;
-    }
-  } else {
-    if (dadosConselhoFiscal._despesas) despesas = dadosConselhoFiscal._despesas;
-    if (dadosConselhoFiscal._compromissos) compromissos = dadosConselhoFiscal._compromissos;
+      const ultimoDia = new Date(Number(ano), Number(ateMes), 0).getDate();
+      const d = await api('lancamentos', { tipo: 'despesa', limite: 5000,
+        de: ano + '-01-01', ate: fim + '-' + String(ultimoDia).padStart(2,'0') });
+      if (d && Array.isArray(d.itens) && d.itens.length) despesas = d.itens;
+    } catch(e) { /* sem reserva: mostra o que houver */ }
   }
   return dadosConselhoFiscalModelo(rel, ano, ateMes, despesas, compromissos);
 }
@@ -4193,7 +4221,7 @@ if ($('usuario-excluir')) $('usuario-excluir').onclick = async () => {
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20270101-tesouraria2-43';
+const VERSAO_APP = '20270101-tesouraria2-44';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });
@@ -4201,9 +4229,9 @@ document.querySelectorAll('[data-versao-app]').forEach(el => {
    e esta lista — a telinha aparece uma vez, após o login (nunca no
    login limpo nem para o visitante). */
 const NOVIDADES_ATUALIZACAO = [
-  'Saldo anterior corrigido na tela principal: o "Saldo 2026" aparece em "Saldo do ano anterior" e não entra mais nas Entradas — sem dobrar.',
-  'Na barra de cada mês (Receitas e Despesas): Saldo mês anterior · Entradas · Saídas · Saldo do mês.',
-  'Busca por digitação em todos os campos continua: clique dentro, digite (ex.: "ant") e toque no nome filtrado.'
+  'Conselho Fiscal corrigido: o detalhamento das transações-saídas mostra todas as saídas do período selecionado, agrupadas por categoria.',
+  'Categorias do movimento conferidas com os lançamentos reais (sem categoria trocada).',
+  'Saldo anterior sem dobrar e busca por digitação continuam valendo.'
 ];
 function mostrarNovidadesAtualizacao() {
   if (modoVisitante || !$('novidades')) return;
