@@ -604,6 +604,48 @@ const Puro = (() => {
         categoria: SALDO_ABERTURA_2026.categoria, descricao: SALDO_ABERTURA_2026.descricao } };
   }
 
+  /* Abertura 2027 (atualização 43): o "Saldo 2026" gravado em 01/01/2027
+     como Outras Receitas NÃO é entrada de janeiro — é o saldo anterior.
+     normalizarMesesAbertura tira esse valor das entradas/recCat de
+     2027-01 e guarda em m.abertura (saldoAcumulado não muda). Com o valor
+     exato conhecido (buscado no lançamento "Saldo 2026"), juros e outras
+     Outras Receitas de janeiro continuam receita; sem ele (Conselho, só
+     agregados), usa a categoria "Saldo anterior" se houver, senão todo o
+     Outras Receitas de janeiro (regra antiga). Idempotente. */
+  function normalizarMesesAbertura(mesesBrutos, aberturaConhecida) {
+    return (mesesBrutos || []).map(m => {
+      const copia = { ...m, recCat: { ...(m.recCat || {}) }, desCat: { ...(m.desCat || {}) } };
+      if (copia.mes !== '2027-01' || copia.abertura != null) return copia;
+      let abertura;
+      if (aberturaConhecida != null && isFinite(Number(aberturaConhecida)))
+        abertura = arredondar2(Math.max(0, Number(aberturaConhecida)));
+      else if (copia.recCat['Saldo anterior'])
+        abertura = arredondar2(copia.recCat['Saldo anterior']);
+      else abertura = arredondar2(copia.recCat['Outras Receitas'] || 0);
+      abertura = Math.min(abertura, arredondar2(copia.entradas));
+      copia.abertura = abertura;
+      if (abertura > 0) {
+        copia.entradas = arredondar2(copia.entradas - abertura);
+        let resto = abertura;
+        ['Saldo anterior', 'Outras Receitas'].forEach(cat => {
+          const tira = Math.min(resto, arredondar2(copia.recCat[cat] || 0));
+          if (tira > 0) { copia.recCat[cat] = arredondar2(copia.recCat[cat] - tira); resto = arredondar2(resto - tira); }
+          if (!copia.recCat[cat]) delete copia.recCat[cat];
+        });
+      }
+      copia.saldoMes = arredondar2(copia.entradas - copia.saidas);
+      return copia;
+    });
+  }
+  /* Saldo anterior ao período que começa em meses[idx]: acumulado do mês
+     anterior + abertura do primeiro mês (jan/2027). Sem dobrar. */
+  function saldoAnteriorInicio(meses, idx) {
+    const lista = meses || [];
+    const base = idx > 0 && lista[idx - 1] ? arredondar2(lista[idx - 1].saldoAcumulado) : 0;
+    const abertura = lista[idx] ? arredondar2(lista[idx].abertura || 0) : 0;
+    return arredondar2(base + abertura);
+  }
+
   /* Conta rápida do mês escolhido (relatório/PDF):
      Saldo de novembro R$ 500 + Entradas dezembro R$ 15.000
      − Saídas dezembro R$ 15.300 = Saldo atual R$ 200.
@@ -614,13 +656,13 @@ const Puro = (() => {
     return m ? NOMES_MESES[Number(m[2]) - 1] + ' de ' + m[1] : String(chave || '');
   }
   function contaRapidaMes(resumo, chaveEscolhida) {
-    const meses = ((resumo && resumo.meses) || []).slice().sort((a, b) => String(a.mes).localeCompare(String(b.mes)));
+    const meses = normalizarMesesAbertura(((resumo && resumo.meses) || []).slice().sort((a, b) => String(a.mes).localeCompare(String(b.mes))), resumo && resumo.abertura2027);
     if (!meses.length) return null;
     let idx = meses.findIndex(m => m.mes === chaveEscolhida);
     if (idx < 0) idx = meses.length - 1;
     const atual = meses[idx];
     const anterior = idx > 0 ? meses[idx - 1] : null;
-    const saldoAnterior = anterior ? arredondar2(anterior.saldoAcumulado) : 0;
+    const saldoAnterior = saldoAnteriorInicio(meses, idx);
     const entradas = arredondar2(atual.entradas), saidas = arredondar2(atual.saidas);
     const saldoAtual = arredondar2(saldoAnterior + entradas - saidas);
     const nomeAtual = nomeMesChave(atual.mes);
@@ -640,7 +682,7 @@ const Puro = (() => {
      Devolve também o período anterior equivalente (mesma quantidade de
      meses, imediatamente antes) para a variação ▲▼ dos KPIs. */
   function selecionarPeriodoDashboard(mesesBrutos, periodo, opcoes) {
-    const meses = (mesesBrutos || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes)));
+    const meses = normalizarMesesAbertura(mesesBrutos || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes)));
     const op = opcoes || {};
     let sel = meses, rotulo = 'ano todo';
     if (periodo === 'mes' && meses.length) { sel = meses.slice(-1); rotulo = nomeMesChave(sel[0].mes); }
@@ -659,7 +701,8 @@ const Puro = (() => {
     const anterior = sel.length ? meses.slice(Math.max(0, idxInicio - sel.length), idxInicio) : [];
     return { meses: sel, anterior, rotulo, periodo: periodo || 'ano' };
   }
-  function resumoDashboard(sel, anterior) {
+  function resumoDashboard(selBruto, anteriorBruto) {
+    const sel = normalizarMesesAbertura(selBruto || []), anterior = normalizarMesesAbertura(anteriorBruto || []);
     const soma = (lista, campo) => arredondar2((lista||[]).reduce((s,m)=>s+(Number(m[campo])||0),0));
     const entradas = soma(sel,'entradas'), saidas = soma(sel,'saidas');
     const entAnt = soma(anterior,'entradas'), saiAnt = soma(anterior,'saidas');
@@ -710,7 +753,7 @@ const Puro = (() => {
   function filtrarRelatorio(rel, filtros) {
     const f = filtros || {};
     const resumo = (rel && rel.resumo) || {};
-    const todos = (resumo.meses || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes)));
+    const todos = normalizarMesesAbertura((resumo.meses || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes))), resumo.abertura2027);
     const escolha = selecionarMesesRelatorio(todos, f);
     const tipo = f.tipo || '';
     const categoria = f.categoria || '';
@@ -758,7 +801,7 @@ const Puro = (() => {
     const entradas = arredondar2(meses.reduce((s,m)=>s+m.entradas,0));
     const saidas = arredondar2(meses.reduce((s,m)=>s+m.saidas,0));
     const idxInicio = escolha.meses.length ? todos.indexOf(escolha.meses[0]) : todos.length;
-    const saldoAnteriorPeriodo = idxInicio > 0 ? arredondar2(todos[idxInicio-1].saldoAcumulado) : 0;
+    const saldoAnteriorPeriodo = saldoAnteriorInicio(todos, idxInicio);
     const rotuloTipo = tipo === 'receita' ? 'só entradas' : tipo === 'despesa' ? 'só saídas' : 'entradas e saídas';
     const rotuloFiltro = escolha.rotulo + ' · ' + rotuloTipo + (categoria ? ' · ' + categoria : ' · todas as categorias');
     return { meses, rotulo: escolha.rotulo, rotuloFiltro, periodo: escolha.periodo,
@@ -777,6 +820,9 @@ const Puro = (() => {
     const mesesOk = new Set(selecionarMesesRelatorio(base, f).meses.map(m => m.mes));
     const tipoCategoria = tipoDaCategoriaRelatorio(f.categoria || '');
     return (itens || []).filter(x => {
+      /* Abertura não é entrada do período nas listas detalhadas. */
+      if (x.tipo === 'receita' && String(x.dataISO || dataParaISO(x.data)) === SALDO_ABERTURA_2026.dataISO &&
+          semAcento(x.descricao).trim() === semAcento(SALDO_ABERTURA_2026.descricao)) return false;
       const chave = String(x.dataISO || dataParaISO(x.data)).slice(0,7);
       if (!mesesOk.has(chave)) return false;
       if (tipoForcado && x.tipo !== tipoForcado) return false;
@@ -793,23 +839,24 @@ const Puro = (() => {
 
   /* FIN24 — telas do sistema antigo: histórico mensal, PNOB e Conselho. */
   function resumoHistoricoMes(resumo, chave) {
-    const meses = ((resumo && resumo.meses) || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes)));
+    const meses = normalizarMesesAbertura(((resumo && resumo.meses) || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes))), resumo && resumo.abertura2027);
     const alvo = chave || (meses.length ? meses[meses.length-1].mes : '');
     let saldoAnterior = 0, entradas = 0, saidas = 0;
     meses.forEach(m => {
-      if (m.mes < alvo) saldoAnterior = arredondar2(saldoAnterior + (Number(m.entradas)||0) - (Number(m.saidas)||0));
-      if (m.mes === alvo) { entradas = arredondar2(m.entradas); saidas = arredondar2(m.saidas); }
+      if (m.mes < alvo) saldoAnterior = arredondar2(saldoAnterior + (Number(m.abertura)||0) + (Number(m.entradas)||0) - (Number(m.saidas)||0));
+      if (m.mes === alvo) { saldoAnterior = arredondar2(saldoAnterior + (Number(m.abertura)||0)); entradas = arredondar2(m.entradas); saidas = arredondar2(m.saidas); }
     });
     return { mes: alvo, saldoAnterior, entradas, saidas,
       saldoAtualizado: arredondar2(saldoAnterior + entradas - saidas) };
   }
   function balanceteConselho(resumo, ano, ateMes) {
-    const meses = ((resumo && resumo.meses) || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes)));
+    const meses = normalizarMesesAbertura(((resumo && resumo.meses) || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes))), resumo && resumo.abertura2027);
     const anos = [...new Set(meses.map(m=>Number(String(m.mes).slice(0,4))).filter(Boolean))];
     const anoAlvo = Number(ano) || anos[anos.length-1] || new Date().getFullYear();
     const ate = Math.min(12, Math.max(1, Number(ateMes) || 12));
     let saldo = arredondar2(meses.filter(m=>String(m.mes) < anoAlvo+'-01')
-      .reduce((soma,m)=>soma+(Number(m.entradas)||0)-(Number(m.saidas)||0),0));
+      .reduce((soma,m)=>soma+(Number(m.abertura)||0)+(Number(m.entradas)||0)-(Number(m.saidas)||0),0)
+      + ((meses.find(m=>m.mes===anoAlvo+'-01') || {}).abertura || 0));
     const saldoAnteriorAno = saldo;
     const linhas = [];
     for (let mes=1; mes<=ate; mes++) {
@@ -824,20 +871,17 @@ const Puro = (() => {
       saidas: arredondar2(linhas.reduce((s,l)=>s+l.saidas,0)) };
   }
   function movimentoFinanceiro(rel, ano, mes) {
-    const meses = (((rel || {}).resumo || {}).meses || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes)));
+    const meses = normalizarMesesAbertura((((rel || {}).resumo || {}).meses || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes))), ((rel || {}).resumo || {}).abertura2027);
     const anos = [...new Set(meses.map(m=>Number(String(m.mes).slice(0,4))).filter(Boolean))];
     const anoAlvo = Number(ano) || anos[anos.length-1] || new Date().getFullYear();
     const mesAlvo = Number(mes) || 0;
     const inicio = mesAlvo ? anoAlvo+'-'+String(mesAlvo).padStart(2,'0') : anoAlvo+'-01';
     const sel = meses.filter(m => mesAlvo ? m.mes===inicio : String(m.mes).startsWith(anoAlvo+'-'));
     let saldoAnterior = arredondar2(meses.filter(m=>m.mes<inicio)
-      .reduce((soma,m)=>soma+(Number(m.entradas)||0)-(Number(m.saidas)||0),0));
+      .reduce((soma,m)=>soma+(Number(m.abertura)||0)+(Number(m.entradas)||0)-(Number(m.saidas)||0),0)
+      + ((sel[0] || {}).abertura || 0));
     const somaCats = campo => { const mapa={}; sel.forEach(m=>Object.entries(m[campo]||{}).forEach(([c,v])=>{mapa[c]=arredondar2((mapa[c]||0)+(Number(v)||0));})); return mapa; };
     const recMapa = somaCats('recCat'), desMapa = somaCats('desCat');
-    if (anoAlvo===2027 && !mesAlvo) {
-      const abertura = arredondar2(recMapa['Outras Receitas']||0);
-      if (abertura>0 && saldoAnterior===0) { saldoAnterior=abertura; recMapa['Outras Receitas']=arredondar2(abertura-abertura); }
-    }
     const lista = (cats,mapa)=>cats.map(c=>({categoria:c,total:arredondar2(mapa[c]||0)}));
     const receitas = lista(CATEGORIAS.receita,recMapa), despesas = lista(CATEGORIAS.despesa,desMapa);
     const totalReceita = arredondar2(receitas.reduce((s,x)=>s+x.total,0));
@@ -861,24 +905,16 @@ const Puro = (() => {
     ['Sustento Pastoral','Sustento Pastoral'],['Verba Presbiterial','Verba Presbiterial'],
     ['Dízimo ao Supremo Concílio',null],['Empréstimos IPB / JPEF',null],['Outras Despesas','Outras Despesas']];
   function dadosPnob(rel, anoEscolhido) {
-    const meses = (((rel || {}).resumo || {}).meses || []).slice()
-      .sort((a,b) => String(a.mes).localeCompare(String(b.mes)));
+    const meses = normalizarMesesAbertura((((rel || {}).resumo || {}).meses || []).slice()
+      .sort((a,b) => String(a.mes).localeCompare(String(b.mes))), ((rel || {}).resumo || {}).abertura2027);
     const anos = [...new Set(meses.map(m => Number(String(m.mes).slice(0,4))).filter(Boolean))];
     const ano = Number(anoEscolhido) || anos[anos.length-1] || new Date().getFullYear();
     const doAno = meses.filter(m => String(m.mes).startsWith(ano + '-'));
     const somaCat = (campo, cat) => arredondar2(doAno.reduce((s,m) => s + (Number((m[campo]||{})[cat]) || 0), 0));
     let saldoAnterior = arredondar2(meses.filter(m => String(m.mes) < ano + '-01')
-      .reduce((s,m) => s + (Number(m.entradas)||0) - (Number(m.saidas)||0), 0));
+      .reduce((s,m) => s + (Number(m.abertura)||0) + (Number(m.entradas)||0) - (Number(m.saidas)||0), 0)
+      + ((doAno.find(m => m.mes === ano + '-01') || {}).abertura || 0));
     const receitas = PNOB_RECEITAS.map(([rotulo, cat]) => ({ rotulo, valor: cat ? somaCat('recCat', cat) : 0 }));
-    if (ano === 2027) {
-      const jan = doAno.find(m => m.mes === '2027-01');
-      const abertura = arredondar2(Number(((jan || {}).recCat || {})['Outras Receitas']) || 0);
-      if (abertura > 0 && saldoAnterior === 0) {
-        saldoAnterior = abertura;
-        const outras = receitas.find(r => r.rotulo === 'Outras Receitas');
-        outras.valor = arredondar2(outras.valor - abertura);
-      }
-    }
     const despesas = PNOB_DESPESAS.map(([rotulo, cat]) => ({ rotulo, valor: cat ? somaCat('desCat', cat) : 0 }));
     const totalReceita = arredondar2(receitas.reduce((s,r) => s + r.valor, 0));
     const totalDespesa = arredondar2(despesas.reduce((s,r) => s + r.valor, 0));
@@ -943,8 +979,8 @@ const Puro = (() => {
      Mesmas categorias/ordem do modelo: receitas e despesas com % sobre o
      total da receita do periodo. mes=0 -> ano todo; mes 1-12 -> so o mes. */
   function dadosMovimentoModelo(rel, anoEscolhido, mesEscolhido) {
-    const meses = (((rel || {}).resumo || {}).meses || []).slice()
-      .sort((a,b) => String(a.mes).localeCompare(String(b.mes)));
+    const meses = normalizarMesesAbertura((((rel || {}).resumo || {}).meses || []).slice()
+      .sort((a,b) => String(a.mes).localeCompare(String(b.mes))), ((rel || {}).resumo || {}).abertura2027);
     const anos = [...new Set(meses.map(m => Number(String(m.mes).slice(0,4))).filter(Boolean))];
     const ano = Number(anoEscolhido) || anos[anos.length-1] || new Date().getFullYear();
     const mes = Math.min(12, Math.max(0, Number(mesEscolhido) || 0));
@@ -952,17 +988,9 @@ const Puro = (() => {
     const sel = meses.filter(m => mes ? m.mes === inicio : String(m.mes).startsWith(ano + '-'));
     const somaCat = (campo, cat) => arredondar2(sel.reduce((t,m) => t + (Number((m[campo]||{})[cat]) || 0), 0));
     let saldoAnterior = arredondar2(meses.filter(m => String(m.mes) < inicio)
-      .reduce((t,m) => t + (Number(m.entradas)||0) - (Number(m.saidas)||0), 0));
+      .reduce((t,m) => t + (Number(m.abertura)||0) + (Number(m.entradas)||0) - (Number(m.saidas)||0), 0)
+      + ((sel[0] || {}).abertura || 0));
     const receitas = PNOB_RECEITAS.map(([rotulo, cat]) => ({ rotulo, valor: cat ? somaCat('recCat', cat) : 0 }));
-    if (ano === 2027 && (!mes || mes === 1)) {
-      const jan = meses.find(m => m.mes === '2027-01');
-      const abertura = arredondar2(Number(((jan || {}).recCat || {})['Outras Receitas']) || 0);
-      if (abertura > 0 && saldoAnterior === 0) {
-        saldoAnterior = abertura;
-        const outras = receitas.find(r => r.rotulo === 'Outras Receitas');
-        outras.valor = arredondar2(outras.valor - abertura);
-      }
-    }
     const despesas = PNOB_DESPESAS.map(([rotulo, cat]) => ({ rotulo, valor: cat ? somaCat('desCat', cat) : 0 }));
     const totalReceita = arredondar2(receitas.reduce((t,r) => t + r.valor, 0));
     const totalDespesa = arredondar2(despesas.reduce((t,r) => t + r.valor, 0));
@@ -1000,17 +1028,10 @@ const Puro = (() => {
     const ano = bal.ano, ateMes = bal.ateMes;
     const chaveFim = ano + '-' + String(ateMes).padStart(2,'0');
     const movimento = dadosMovimentoModelo(rel, ano, ateMes);
-    /* 2027: "Saldo 2026" lancado em janeiro nao e entrada de janeiro. */
+    /* Abertura 2027 já normalizada no balancete: saldo anterior do ano
+       inclui o "Saldo 2026" e janeiro não o conta como entrada. */
     let linhas = bal.linhas.map(l => ({ ...l }));
     let saldoAnteriorAno = bal.saldoAnteriorAno;
-    if (ano === 2027 && linhas.length) {
-      const jan = (((rel || {}).resumo || {}).meses || []).find(m => m.mes === '2027-01');
-      const abertura = arredondar2(Number(((jan || {}).recCat || {})['Outras Receitas']) || 0);
-      if (abertura > 0 && saldoAnteriorAno === 0) {
-        saldoAnteriorAno = abertura;
-        linhas[0] = { ...linhas[0], entradas: arredondar2(linhas[0].entradas - abertura) };
-      }
-    }
     const norm = v => semAcento(v).replace(/[^a-z0-9]+/g, ' ').trim();
     const todas = (despesasDetalhadas || [])
       .filter(x => String(x.dataISO || dataParaISO(x.data)).slice(0,7) <= chaveFim)
@@ -1158,7 +1179,7 @@ const Puro = (() => {
     valorPorExtenso, sugerirCategoria, filtrarOpcoesBusca, sugerirMembro, vincularMembroDescricao, membroDaDescricao, classificarEntradaMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens,
     unzipEntradas, parseSharedStrings, parsePlanilhaXml, lerXlsx,
     decodificarPdfString, decodificarPdfHex, extrairTextoConteudoPdf, extrairTextoPdf,
-    MESES_HISTORICO, agregarHistorico, filtrarHistorico, SALDO_ABERTURA_2026, validarSaldoAbertura };
+    MESES_HISTORICO, agregarHistorico, filtrarHistorico, SALDO_ABERTURA_2026, validarSaldoAbertura, normalizarMesesAbertura, saldoAnteriorInicio };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Puro;
 
@@ -1166,7 +1187,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Puro;
 if (typeof document !== 'undefined') {
 const { CATEGORIAS, esc, moedaReal, semAcento, parseValorBR, dataParaISO, isoParaBR,
   valorPorExtenso, filtrarOpcoesBusca, sugerirMembro, vincularMembroDescricao, membroDaDescricao, classificarEntradaMembro, marcarDuplicidades, hashExtrato, linhasParaItensExtrato, textoPdfParaItens, lerXlsx, extrairTextoPdf,
-  MESES_HISTORICO, filtrarHistorico, SALDO_ABERTURA_2026, validarSaldoAbertura, contaRapidaMes, nomeMesChave, selecionarPeriodoDashboard, resumoDashboard,
+  MESES_HISTORICO, filtrarHistorico, SALDO_ABERTURA_2026, validarSaldoAbertura, normalizarMesesAbertura, saldoAnteriorInicio, contaRapidaMes, nomeMesChave, selecionarPeriodoDashboard, resumoDashboard,
   dadosPnob, dadosBalancoPnob, dadosMovimentoModelo, dadosConselhoFiscalModelo, resumoHistoricoMes, balanceteConselho, movimentoFinanceiro, gerarXlsxPnob, filtrarRelatorio, filtrarLancamentosRelatorio,
   ROTULOS_DOCUMENTO, CATEGORIAS_DOCUMENTO, categoriaDocumento, filtrarDocumentos, mesRefPredominante, nomeArquivoDocumento, zipStore } = Puro;
 const $ = id => document.getElementById(id);
@@ -1186,6 +1207,39 @@ let valoresVisiveis = true;
 let modoVisitante = false;
 const ehVisitante = () => modoVisitante;
 let dadosPainel = null, dadosRelatorios = null, dadosDizimos = null;
+/* Abertura 2027 exata (lançamento "Saldo 2026"), buscada uma vez por
+   carregamento; null = desconhecida (Conselho/falha) e vale a regra
+   agregada. Guardada só em memória, como os demais dados. */
+let abertura2027Conhecida = null;
+async function buscarAbertura2027() {
+  if (modoVisitante || ehConselho()) return null;
+  try {
+    const d = await api('lancamentos', { tipo: 'receita', mes: '2027-01', busca: 'Saldo 2026', limite: 50 });
+    const achado = ((d && d.itens) || []).find(x =>
+      String(x.dataISO || '') === SALDO_ABERTURA_2026.dataISO &&
+      semAcento(x.descricao).trim() === semAcento(SALDO_ABERTURA_2026.descricao));
+    abertura2027Conhecida = achado ? Math.round((Number(achado.valor) || 0) * 100) / 100 : 0;
+  } catch (e) { abertura2027Conhecida = null; }
+  return abertura2027Conhecida;
+}
+/* Aplica a abertura ao resumo recebido: janeiro sem o Saldo 2026 nas
+   entradas/categorias e resumo.abertura2027 para os cálculos puros. */
+function normalizarResumoRecebido(dados) {
+  if (!dados || !dados.resumo) return dados;
+  dados.resumo.abertura2027 = abertura2027Conhecida;
+  dados.resumo.meses = normalizarMesesAbertura(dados.resumo.meses || [], abertura2027Conhecida);
+  const jan = dados.resumo.meses.find(m => m.mes === '2027-01');
+  const abertura = jan ? Number(jan.abertura) || 0 : 0;
+  if (abertura > 0) {
+    const tirar = lista => (lista || []).forEach(x => {
+      if (x.categoria === 'Outras Receitas' || x.categoria === 'Saldo anterior')
+        x.total = Math.max(0, Math.round(((Number(x.total) || 0) - abertura) * 100) / 100);
+    });
+    tirar(dados.receitas);
+    if (dados.graficos) tirar(dados.graficos.receitasCategoria);
+  }
+  return dados;
+}
 let dadosHistorico = null, origemHistorico = 'mais';
 let dadosSaldoAbertura = null, enviandoSaldoAbertura = false;
 let listaLancamentos = [], listaRecibos = [], listaMembros = [], listaCompromissos = [], listaLogs = [];
@@ -1666,7 +1720,7 @@ function renderizar() {
   const p = dadosPainel;
   if (p && !ehConselho()) {
     if ($('cache-info') && p.cache) $('cache-info').textContent = 'Cálculos guardados' + (p.cache.atualizadoEm ? ' · atualizados em ' + new Date(p.cache.atualizadoEm).toLocaleString('pt-BR') : '') + (p.cache.fonte === 'cache' ? ' · leitura rápida, sem recalcular o ano' : '');
-    const mesesP = ((p.resumo && p.resumo.meses) || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes)));
+    const mesesP = normalizarMesesAbertura(((p.resumo && p.resumo.meses) || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes))), p.resumo && p.resumo.abertura2027);
     const hoje = new Date();
     const chaveVigente = hoje.getFullYear() + '-' + String(hoje.getMonth()+1).padStart(2,'0');
     const anoVigente = mesesP.some(m=>m.mes.startsWith(hoje.getFullYear()+'-')) ? String(hoje.getFullYear())
@@ -1677,7 +1731,7 @@ function renderizar() {
       ? mesesP.filter(m=>m.mes===mesVigente)
       : mesesP.filter(m=>m.mes.startsWith(anoVigente+'-'));
     const idxInicio = sel.length ? mesesP.indexOf(sel[0]) : mesesP.length;
-    const saldoAnterior = idxInicio > 0 ? Number(mesesP[idxInicio-1].saldoAcumulado)||0 : 0;
+    const saldoAnterior = saldoAnteriorInicio(mesesP, idxInicio);
     const entradas = sel.reduce((t,m)=>t+(Number(m.entradas)||0),0);
     const saidas = sel.reduce((t,m)=>t+(Number(m.saidas)||0),0);
     const saldo = saldoAnterior + entradas - saidas;
@@ -1817,7 +1871,7 @@ function aplicarDeltaLocal(tipo, dataISO, categoria, valorDelta) {
       else m.saidas = Math.round((m.saidas + valorDelta) * 100) / 100;
       m.saldoMes = Math.round((m.entradas - m.saidas) * 100) / 100;
     }
-    let acc = 0; (r.meses || []).forEach(x => { acc = Math.round((acc + x.saldoMes) * 100) / 100; x.saldoAcumulado = acc; });
+    let acc = 0; (r.meses || []).forEach(x => { acc = Math.round((acc + (Number(x.abertura)||0) + x.saldoMes) * 100) / 100; x.saldoAcumulado = acc; });
   });
   if (dadosPainel) {
     dadosPainel.saldo = dadosPainel.resumo.saldoAtual;
@@ -1859,9 +1913,10 @@ async function sincronizarAnoTodo() {
 
 async function atualizarPainelRelatorios(forcar) {
   if (!forcar && dadosPainel && Date.now() - cacheCalculosEm < 60000) { renderizar(); return; }
-  if (ehConselho()) { dadosRelatorios = await api('relatorios'); }
+  if (ehConselho()) { dadosRelatorios = normalizarResumoRecebido(await api('relatorios')); }
   else {
     dadosPainel = await api('painel');
+    await buscarAbertura2027(); normalizarResumoRecebido(dadosPainel);
     // Painel já traz categorias/gráficos/resumo: sem segunda chamada.
     dadosRelatorios = { receitas: dadosPainel.receitas, despesas: dadosPainel.despesas,
       graficos: dadosPainel.graficos, resumo: dadosPainel.resumo, cache: dadosPainel.cache };
@@ -1875,7 +1930,7 @@ async function carregar() {
   valoresVisiveis = !modoVisitante; // usuário real vê; visitante nunca vê números
   if (ehConselho()) {
     // Conselho: nem pede painel/dízimos/etc. Só relatórios.
-    dadosRelatorios = await api('relatorios');
+    dadosRelatorios = normalizarResumoRecebido(await api('relatorios'));
     document.body.classList.remove('na-tela-login');
     $('login').hidden = true;
     $('quem').textContent = nomeUsuario || 'Conselho IPVP';
@@ -1889,6 +1944,7 @@ async function carregar() {
     return;
   }
   const p = await api('painel');
+  await buscarAbertura2027(); normalizarResumoRecebido(p);
   dadosPainel = p; nomeUsuario = p.nome || nomeUsuario;
   document.body.classList.remove('na-tela-login');
   $('login').hidden = true;
@@ -2470,7 +2526,7 @@ async function excluirLancamento(x, semConfirmar) {
 /* ---------------- Receitas / Despesas (telas do sistema antigo) ---------------- */
 function mesesResumoAtual() {
   const r = (dadosRelatorios && dadosRelatorios.resumo) || (dadosPainel && dadosPainel.resumo) || {};
-  return (r.meses || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes)));
+  return normalizarMesesAbertura((r.meses || []).slice().sort((a,b)=>String(a.mes).localeCompare(String(b.mes))), r.abertura2027);
 }
 const histTipoEstado = { receita: { total: 0, deslocamento: 0 }, despesa: { total: 0, deslocamento: 0 } };
 async function carregarHistoricoTipo(tipo, mais) {
@@ -2498,8 +2554,9 @@ if ($('despesa-hist-mais')) $('despesa-hist-mais').onclick = () => carregarHisto
 function renderizarHistoricoTipo(tipo) {
   const itens = listaLancamentos.filter(x=>x.tipo===tipo)
     .slice().sort((a,b)=>String(b.dataISO||'').localeCompare(String(a.dataISO||'')) || Number(b.id)-Number(a.id));
+  const mesesNorm = normalizarMesesAbertura(mesesResumoAtual(), abertura2027Conhecida);
   const resumoMeses = {};
-  mesesResumoAtual().forEach(m=>{ resumoMeses[m.mes]=m; });
+  mesesNorm.forEach(m=>{ resumoMeses[m.mes]=m; });
   const grupos = [];
   itens.forEach(x=>{
     const chave = String(x.dataISO||'').slice(0,7);
@@ -2512,7 +2569,9 @@ function renderizarHistoricoTipo(tipo) {
   const htmlGrupos = grupos.map(g=>{
     const m = resumoMeses[g.chave] || {};
     const entradas = Number(m.entradas)||0, saidas = Number(m.saidas)||0;
-    const saldoMes = Math.round((entradas-saidas)*100)/100;
+    const idxMes = mesesNorm.findIndex(x=>x.mes===g.chave);
+    const saldoMesAnterior = idxMes >= 0 ? saldoAnteriorInicio(mesesNorm, idxMes) : (Number(m.abertura)||0);
+    const saldoMes = Math.round((saldoMesAnterior+entradas-saidas)*100)/100;
     const linhas = g.itens.map(x=>{
       const i = listaLancamentos.indexOf(x);
       const meio = tipo==='receita'
@@ -2523,7 +2582,7 @@ function renderizarHistoricoTipo(tipo) {
         '<td class="acoes-coluna"><button type="button" class="botao-mini" data-hist-editar="'+i+'">Editar</button> <button type="button" class="botao-mini perigo-texto" data-hist-excluir="'+i+'">Excluir</button></td></tr>';
     }).join('');
     return '<div class="mes-separador"><strong>'+esc(nomeMesChave(g.chave))+'</strong>'+
-      '<span>Entradas <b class="valor-entrada">'+moeda(entradas)+'</b> · Saídas <b class="valor-saida">'+moeda(saidas)+'</b> · Saldo <b>'+moeda(saldoMes)+'</b></span></div>'+
+      '<span>Saldo mês anterior: <b>'+moeda(saldoMesAnterior)+'</b> · Entradas: <b class="valor-entrada">'+moeda(entradas)+'</b> · Saídas: <b class="valor-saida">'+moeda(saidas)+'</b> · Saldo do mês: <b>'+moeda(saldoMes)+'</b></span></div>'+
       '<table class="tabela-tipo"><thead><tr>'+colunas+'</tr></thead><tbody>'+linhas+'</tbody></table>';
   }).join('');
   $(tipo+'-historico').innerHTML = htmlGrupos || '<p class="muted">Sem lançamentos.</p>';
@@ -4134,7 +4193,7 @@ if ($('usuario-excluir')) $('usuario-excluir').onclick = async () => {
    FIN14: versão visível na tela, checagem forçada ao abrir/voltar e
    botão em Mais para atualizar/limpar o cache. Antes o tablet ficou
    preso numa versão antiga: ninguém chamava skipWaiting nem update(). */
-const VERSAO_APP = '20270101-tesouraria2-42';
+const VERSAO_APP = '20270101-tesouraria2-43';
 document.querySelectorAll('[data-versao-app]').forEach(el => {
   el.textContent = 'Versão 2.0 · 2027 · atualização ' + VERSAO_APP.slice(-2) + ' (' + VERSAO_APP + ')';
 });
@@ -4142,9 +4201,9 @@ document.querySelectorAll('[data-versao-app]').forEach(el => {
    e esta lista — a telinha aparece uma vez, após o login (nunca no
    login limpo nem para o visitante). */
 const NOVIDADES_ATUALIZACAO = [
-  'Busca por digitação em todos os campos de seleção: clique dentro, digite (ex.: "ant") e a lista filtra na hora; toque no nome/categoria filtrado para selecionar.',
-  'Vale para categorias, contribuintes/dizimistas, membros, compromissos, filtros de relatórios e demais listas.',
-  'Saldo anterior na entrada: em Receitas (e no Lançar rápido), escolha a categoria "Saldo anterior", confira o valor e salve — entra como abertura, não como receita comum, sem duplicar.'
+  'Saldo anterior corrigido na tela principal: o "Saldo 2026" aparece em "Saldo do ano anterior" e não entra mais nas Entradas — sem dobrar.',
+  'Na barra de cada mês (Receitas e Despesas): Saldo mês anterior · Entradas · Saídas · Saldo do mês.',
+  'Busca por digitação em todos os campos continua: clique dentro, digite (ex.: "ant") e toque no nome filtrado.'
 ];
 function mostrarNovidadesAtualizacao() {
   if (modoVisitante || !$('novidades')) return;
